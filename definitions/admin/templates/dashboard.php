@@ -102,8 +102,8 @@ $maxOccValue = $editRecord !== null
         <p class="df-empty"><?php echo hsc(df_t('df_no_terms', 'No definitions yet.', 'admin')); ?></p>
     <?php else: ?>
         <div class="df-filter-bar">
-            <div class="df-search-wrap">
-                <input type="search" id="df-search-input" placeholder="<?php echo hsc(df_t('df_search_placeholder', 'Search by term, definition, or variant…', 'admin')); ?>">
+            <div class="df-search-wrap search-field">
+                <?php echo admin_icon('search', '', 16, 'admin-icon search-field-icon'); ?><input type="search" id="df-search-input" placeholder="<?php echo hsc(df_t('df_search_placeholder', 'Search by term, definition, or variant…', 'admin')); ?>">
             </div>
             <select id="df-status-filter">
                 <option value="all"><?php echo hsc(df_t('df_filter_status_all', 'All statuses', 'admin')); ?></option>

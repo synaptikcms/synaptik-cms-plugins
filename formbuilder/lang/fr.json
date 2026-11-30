@@ -5,5 +5,6 @@
     "fb_select_placeholder": "Sélectionner…",
     "fb_error_generic": "Une erreur est survenue. Merci de réessayer.",
     "fb_error_validation": "Merci de remplir tous les champs obligatoires.",
-    "fb_error_rate": "Trop de soumissions. Merci de réessayer plus tard."
+    "fb_error_rate": "Trop de soumissions. Merci de réessayer plus tard.",
+    "fb_preview_notice": "Aperçu du formulaire — visible uniquement par vous tant que vous êtes connecté à l'administration."
 }

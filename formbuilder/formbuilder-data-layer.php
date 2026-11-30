@@ -18,6 +18,8 @@ if (realpath(__FILE__) === realpath($_SERVER['SCRIPT_FILENAME'] ?? '')) { http_r
 if (defined('FB_DATA_LAYER_LOADED')) return;
 define('FB_DATA_LAYER_LOADED', true);
 
+require_once __DIR__ . '/formbuilder-functions.php';
+
 function fb_data_dir(): string
 {
     return __DIR__ . '/data';
@@ -111,13 +113,13 @@ function fb_rebuild_form_index(): array
 
     foreach ($entries as $entry) {
         if (!str_ends_with($entry, '.json') || $entry === '_index.json') continue;
-        $form = fb_read_json(fb_forms_dir() . '/' . $entry);
+        $form = fb_load_form(substr($entry, 0, -5));
         if ($form === null || empty($form['id'])) continue;
 
         $index[$form['id']] = [
             'id'          => $form['id'],
             'name'        => $form['name'] ?? '',
-            'field_count' => count($form['fields'] ?? []),
+            'field_count' => fb_count_inputs($form['fields'] ?? []),
             'created_at'  => $form['created_at'] ?? '',
         ];
     }
@@ -139,7 +141,10 @@ function fb_save_form_index(array $index): bool
 function fb_load_form(string $id): ?array
 {
     if (!fb_is_valid_id($id)) return null;
-    return fb_read_json(fb_forms_dir() . '/' . $id . '.json');
+    $form = fb_read_json(fb_forms_dir() . '/' . $id . '.json');
+    if ($form === null) return null;
+    $form['fields'] = array_map(fn($f) => fb_normalize_field(is_array($f) ? $f : []), (array)($form['fields'] ?? []));
+    return $form;
 }
 
 function fb_load_all_forms(): array
@@ -152,31 +157,177 @@ function fb_load_all_forms(): array
     return $forms;
 }
 
-/**
- * Default shape for a new field. Field types: text, textarea, email, tel,
- * number, dropdown, checkbox. 'options' only applies to dropdown (array of
- * strings). 'required' applies to all types except checkbox, which is
- * inherently optional (an unchecked box carries meaning of its own).
- */
+function fb_field_types(): array
+{
+    return ['text', 'textarea', 'email', 'tel', 'number', 'url', 'dropdown', 'checkbox'];
+}
+
+function fb_layout_types(): array
+{
+    return ['section', 'note', 'divider', 'spacer'];
+}
+
+function fb_field_widths(): array
+{
+    return ['full', 'threequarters', 'twothirds', 'half', 'third', 'quarter'];
+}
+
+function fb_note_tones(): array
+{
+    return ['info', 'tip', 'warn'];
+}
+
+function fb_is_layout_type(string $type): bool
+{
+    return in_array($type, fb_layout_types(), true);
+}
+
+function fb_count_inputs(array $fields): int
+{
+    return count(array_filter($fields, fn($f) => !fb_is_layout_type((string)($f['type'] ?? ''))));
+}
+
 function fb_default_field(): array
 {
     return [
-        'key'      => '',
-        'label'    => '',
-        'type'     => 'text',
-        'required' => false,
-        'options'  => [],
-        'width'    => 'full',
-        'style'    => 'space',
+        'key'         => '',
+        'label'       => '',
+        'type'        => 'text',
+        'required'    => false,
+        'options'     => [],
+        'width'       => 'full',
+        'help'        => '',
+        'placeholder' => '',
+        'tone'        => 'info',
+        'link_label'  => '',
+        'link_url'    => '',
     ];
 }
 
-/**
- * Saves a form (create or update). Assigns a new slug-based ID on first
- * save; an existing ID is preserved so submissions keep pointing at the
- * right form. Field keys are sanitized and de-duplicated (a repeated key
- * would silently overwrite an earlier answer in a submission).
- */
+function fb_normalize_field(array $field): array
+{
+    $type = (string)($field['type'] ?? 'text');
+    if ($type === 'separator') {
+        $type = ($field['style'] ?? 'space') === 'line' ? 'divider' : 'spacer';
+    }
+    if (!in_array($type, array_merge(fb_field_types(), fb_layout_types()), true)) {
+        $type = 'text';
+    }
+    $layout = fb_is_layout_type($type);
+
+    $options = [];
+    if ($type === 'dropdown') {
+        foreach (array_slice((array)($field['options'] ?? []), 0, 100) as $option) {
+            $option = mb_substr(trim((string)$option), 0, 200);
+            if ($option !== '') $options[] = $option;
+        }
+    }
+
+    $width = (string)($field['width'] ?? 'full');
+    if (!in_array($width, fb_field_widths(), true) || $layout) {
+        $width = 'full';
+    }
+
+    $labelMax = $type === 'note' ? 600 : 200;
+    $label = in_array($type, ['divider', 'spacer'], true) ? '' : mb_substr(trim((string)($field['label'] ?? '')), 0, $labelMax);
+    $tone = (string)($field['tone'] ?? 'info');
+
+    return [
+        'key'         => (string)($field['key'] ?? ''),
+        'label'       => $label,
+        'type'        => $type,
+        'required'    => !$layout && !empty($field['required']),
+        'options'     => $options,
+        'width'       => $width,
+        'help'        => $layout ? '' : mb_substr(trim((string)($field['help'] ?? '')), 0, 300),
+        'placeholder' => in_array($type, ['text', 'textarea', 'email', 'tel', 'number', 'url'], true) ? mb_substr(trim((string)($field['placeholder'] ?? '')), 0, 200) : '',
+        'tone'        => $type === 'note' && in_array($tone, fb_note_tones(), true) ? $tone : 'info',
+        'link_label'  => $type === 'checkbox' ? mb_substr(trim((string)($field['link_label'] ?? '')), 0, 150) : '',
+        'link_url'    => $type === 'checkbox' ? fb_sanitize_url((string)($field['link_url'] ?? '')) : '',
+    ];
+}
+
+function fb_normalize_fields(array $fields): array
+{
+    $seenKeys = [];
+    $result   = [];
+    $layoutN  = 0;
+
+    foreach (array_slice($fields, 0, 200) as $raw) {
+        if (!is_array($raw)) continue;
+        $field = fb_normalize_field($raw);
+
+        if (fb_is_layout_type($field['type'])) {
+            if ($field['type'] === 'section' && $field['label'] === '') continue;
+            if ($field['type'] === 'note' && $field['label'] === '') continue;
+            do {
+                $layoutN++;
+                $key = $field['type'] . '_' . $layoutN;
+            } while (isset($seenKeys[$key]));
+            $seenKeys[$key] = true;
+            $field['key'] = $key;
+            $result[] = $field;
+            continue;
+        }
+
+        $key = fb_sanitize_field_key($field['key']);
+        $derived = false;
+        if ($key === '') {
+            $key = fb_sanitize_field_key($field['label']);
+            $derived = true;
+        }
+        if ($key === '') continue;
+        $key = substr($key, 0, 60);
+        if (isset($seenKeys[$key])) {
+            if (!$derived) continue;
+            $base = $key;
+            $i = 2;
+            while (isset($seenKeys[$base . '_' . $i])) $i++;
+            $key = $base . '_' . $i;
+        }
+        $seenKeys[$key] = true;
+        $field['key'] = $key;
+        $result[] = $field;
+    }
+
+    return $result;
+}
+
+function fb_fields_from_schema($schema): array
+{
+    $fields   = [];
+    $sections = is_array($schema) && is_array($schema['sections'] ?? null) ? array_slice($schema['sections'], 0, 100) : [];
+
+    foreach ($sections as $section) {
+        if (!is_array($section)) continue;
+        $title = trim((string)($section['title'] ?? ''));
+        if ($title !== '') {
+            $fields[] = ['type' => 'section', 'label' => $title];
+        }
+        foreach (is_array($section['fields'] ?? null) ? $section['fields'] : [] as $field) {
+            if (is_array($field)) $fields[] = $field;
+        }
+    }
+
+    return $fields;
+}
+
+function fb_sections_from_fields(array $fields): array
+{
+    $sections = [];
+    foreach ($fields as $field) {
+        if (($field['type'] ?? '') === 'section') {
+            $sections[] = ['title' => (string)$field['label'], 'fields' => []];
+            continue;
+        }
+        if (!$sections) {
+            $sections[] = ['title' => '', 'fields' => []];
+        }
+        $sections[count($sections) - 1]['fields'][] = $field;
+    }
+    return $sections ?: [['title' => '', 'fields' => []]];
+}
+
 function fb_save_form(array $form): ?string
 {
     fb_ensure_dirs();
@@ -186,39 +337,7 @@ function fb_save_form(array $form): ?string
         $id = fb_generate_form_id($form['name'] ?? 'form');
     }
 
-    $seenKeys = [];
-    $fields   = [];
-    foreach ($form['fields'] ?? [] as $field) {
-        $key = fb_sanitize_field_key($field['key'] ?? '');
-        if ($key === '' || isset($seenKeys[$key])) continue;
-        $seenKeys[$key] = true;
-
-        $type = in_array($field['type'] ?? '', ['text', 'textarea', 'email', 'tel', 'number', 'dropdown', 'checkbox', 'separator'], true)
-            ? $field['type']
-            : 'text';
-
-        $options = [];
-        if ($type === 'dropdown') {
-            foreach ($field['options'] ?? [] as $option) {
-                $option = trim((string)$option);
-                if ($option !== '') $options[] = $option;
-            }
-        }
-
-        $width = ($field['width'] ?? 'full') === 'half' ? 'half' : 'full';
-        $style = in_array($field['style'] ?? '', ['space', 'line'], true) ? $field['style'] : 'space';
-
-        $fields[] = [
-            'key'      => $key,
-            'label'    => $type === 'separator' ? '' : trim((string)($field['label'] ?? '')),
-            'type'     => $type,
-            'required' => $type !== 'checkbox' && $type !== 'separator' && !empty($field['required']),
-            'options'  => $options,
-            'width'    => $type === 'separator' ? 'full' : $width,
-            'style'    => $style,
-        ];
-    }
-
+    $fields   = fb_normalize_fields((array)($form['fields'] ?? []));
     $existing = fb_load_form($id);
 
     $record = [
@@ -240,7 +359,7 @@ function fb_save_form(array $form): ?string
     $index[$id] = [
         'id'          => $id,
         'name'        => $record['name'],
-        'field_count' => count($fields),
+        'field_count' => fb_count_inputs($fields),
         'created_at'  => $record['created_at'],
     ];
     fb_save_form_index($index);
@@ -281,6 +400,53 @@ function fb_generate_form_id(string $name): string
     }
 
     return $id;
+}
+
+function fb_sanitize_form_id(string $id): string
+{
+    $id = strtolower(trim($id));
+    $id = preg_replace('/[^a-z0-9]+/', '-', $id);
+    return substr(trim((string)$id, '-'), 0, 64);
+}
+
+function fb_rename_form(string $oldId, string $newId): bool
+{
+    if (!fb_is_valid_id($oldId) || !fb_is_valid_id($newId) || $oldId === $newId) return false;
+
+    $oldPath = fb_forms_dir() . '/' . $oldId . '.json';
+    $newPath = fb_forms_dir() . '/' . $newId . '.json';
+    $oldSubs = fb_submissions_dir() . '/' . $oldId;
+    $newSubs = fb_submissions_dir() . '/' . $newId;
+
+    $form = fb_read_json($oldPath);
+    if ($form === null || file_exists($newPath)) return false;
+    if (is_dir($newSubs)) {
+        if (count(array_diff(@scandir($newSubs) ?: ['.'], ['.', '..'])) > 0 || !@rmdir($newSubs)) return false;
+    } elseif (file_exists($newSubs)) {
+        return false;
+    }
+
+    $form['id'] = $newId;
+    if (!fb_write_json($newPath, $form)) return false;
+
+    if (is_dir($oldSubs) && !@rename($oldSubs, $newSubs)) {
+        @unlink($newPath);
+        return false;
+    }
+
+    @unlink($oldPath);
+
+    $index = fb_load_form_index();
+    unset($index[$oldId]);
+    $index[$newId] = [
+        'id'          => $newId,
+        'name'        => $form['name'] ?? '',
+        'field_count' => fb_count_inputs($form['fields'] ?? []),
+        'created_at'  => $form['created_at'] ?? '',
+    ];
+    fb_save_form_index($index);
+
+    return true;
 }
 
 /**
@@ -418,8 +584,23 @@ function fb_settings_path(): string
 function fb_default_settings(): array
 {
     return [
-        'from_email' => '', // falls back to noreply@{host} when empty
-        'from_name'  => '', // falls back to the site title when empty
+        'from_email'      => '', // falls back to noreply@{host} when empty
+        'from_name'       => '', // falls back to the site title when empty
+        'button_color'    => '', // falls back to the active theme's colors when empty
+        'highlight_color' => '', // falls back to the active theme's colors when empty
+        'smtp'            => fb_default_smtp(),
+    ];
+}
+
+function fb_default_smtp(): array
+{
+    return [
+        'enabled'    => false,
+        'host'       => '',
+        'port'       => 587,
+        'encryption' => 'tls',
+        'auth'       => true,
+        'username'   => '',
     ];
 }
 
@@ -433,6 +614,7 @@ function fb_load_settings(): array
     $decoded  = fb_read_json(fb_settings_path());
     if ($decoded !== null) {
         $settings = array_merge($settings, $decoded);
+        $settings['smtp'] = array_merge(fb_default_smtp(), is_array($decoded['smtp'] ?? null) ? $decoded['smtp'] : []);
     }
 
     $GLOBALS['_fb_config_cache'] = $settings;

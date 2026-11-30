@@ -138,3 +138,26 @@ function fb_record_rate(string $ip, int $window = 3600): void
     flock($fh, LOCK_UN);
     fclose($fh);
 }
+
+function fb_smtp_password_path(): string
+{
+    return fb_private_dir() . '/smtp_password.php';
+}
+
+function fb_save_smtp_password(string $password): bool
+{
+    $php  = "<?php\nif (!defined('FB_FUNCTIONS_LOADED')) { http_response_code(403); exit; }\nreturn " . var_export($password, true) . ";\n";
+    $path = fb_smtp_password_path();
+    $tmp  = $path . '.' . getmypid() . '.tmp';
+    if (file_put_contents($tmp, $php, LOCK_EX) === false) return false;
+    @chmod($tmp, 0640);
+    return rename($tmp, $path);
+}
+
+function fb_load_smtp_password(): string
+{
+    $path = fb_smtp_password_path();
+    if (!is_file($path)) return '';
+    $password = include $path;
+    return is_string($password) ? $password : '';
+}

@@ -1,7 +1,8 @@
 # Form Builder Plugin — Synaptik CMS
 
 Custom form builder: create forms with text, long text, email, phone,
-number, dropdown, and checkbox fields through a drag-and-drop admin editor.
+number, URL, dropdown, and checkbox fields through a visual admin editor
+with sections, notes, dividers and per-field widths.
 Every form gets its own shortcode. Submissions are always saved on the
 server and can optionally be emailed as a PDF recap.
 
@@ -20,15 +21,27 @@ viewer already has built in.
 ## Features
 
 - **Field types:** short text, long text (textarea), email, phone, number,
-  dropdown (with custom options), and checkbox.
-- **Per-field settings:** label, internal key (used in the PDF and as the
-  form field name), required/optional toggle. Checkbox fields are always
-  optional — an unchecked box already carries meaning.
-- **Drag-and-drop field reordering** in the editor — grab the handle on the
-  left of a field row and drop it above or below another row. No need to
-  delete and recreate fields to insert one in the middle.
+  URL (http/https only, checked on the server), dropdown (with custom
+  options), and checkbox.
+- **Layout elements:** section titles, notes (information, tip or warning
+  style), divider lines and blank spaces — they carry no answer.
+- **Per-field settings:** label, help text, example text (placeholder),
+  internal key (used in the PDF and as the form field name),
+  required/optional toggle, and a width of 1/4, 1/3, 1/2, 2/3, 3/4 or full
+  on a 12-column grid. Fields narrower than full width sit side by side and
+  stack on small screens. Checkbox fields are always optional — an
+  unchecked box already carries meaning.
+- **Visual editor:** collapsible sections, one tile per field, a side panel
+  for the selected field, quick add (type a label, press Enter), paste a
+  list of labels, duplicate, move, and drag-and-drop reordering of fields
+  and sections.
 - **One shortcode per form:** `[form id="your-form-id"]`, insertable in any
   article, page, or project, and reusable across as many pages as needed.
+  The identifier can be edited by hand at any time: the submissions follow
+  the form, but the shortcode must be updated wherever it was pasted.
+- **Preview on the site:** a button on the forms list and in the editor
+  opens your site with the saved form shown inside the active theme, for
+  the logged-in admin only.
 - **Every submission is saved on the server**, regardless of email
   settings — browsable and searchable from the admin's Submissions tab,
   filterable by form.
@@ -66,6 +79,13 @@ viewer already has built in.
 3. *(Optional)* **Set a default sender identity.** Form Builder → Settings
    tab — sender email/name used on outgoing notification emails. Leave
    blank to fall back to `noreply@` your domain and the site title.
+4. *(Optional)* **Send through SMTP.** Form Builder → SMTP tab — connect a
+   dedicated SMTP server (Brevo, Mailjet, Amazon SES, your mailbox
+   provider) for better delivery, or click **Import from** Newsletter,
+   Booking or Purchase to copy the server, sender and password already
+   configured there (copied once, not kept in sync). Use **Send test
+   email** to check it. Left disabled, emails keep going through the
+   server's own mail function.
 
 ---
 
@@ -85,18 +105,23 @@ viewer already has built in.
    this form.
 5. **Success message** — shown to the visitor once they submit. Leave empty
    to use the default "Thank you, your submission has been received."
-6. **Fields** — click **Add field** for each field you need:
+6. **Fields** — in each section, type a label and press Enter to add a
+   field, then click its tile to edit it in the side panel:
    - **Label** — shown to visitors.
    - **Key** — internal identifier (lowercase letters, numbers,
-     underscores). Used as the PDF row label fallback and the submitted
-     form field name. Two fields can't share the same key — a duplicate is
-     silently dropped on save.
-   - **Type** — Text, Long text, Email, Phone, Number, Dropdown, or
-     Checkbox.
+     underscores), generated from the label for new fields. Used as the PDF
+     row label fallback and the submitted form field name. Two fields can't
+     share the same key — a duplicate is silently dropped on save.
+   - **Type** — Text, Long text, Email, Phone, Number, URL, Dropdown,
+     Checkbox, or a layout element (Note, Divider line, Blank space).
+   - **Width** — 1/4 to 1/1.
+   - **Help text** and **Example text** — shown under the label and inside
+     the input.
    - **Dropdown options** — only shown for the Dropdown type, one option
      per line.
-   - **Required** — disabled automatically for Checkbox fields.
-   - Drag the handle (⠿) on the left of a row to reorder it.
+   - **Required** — not available for Checkbox fields.
+   - Drag the handle (⠿) of a tile or section to reorder it. Use **Add a
+     section** for a new titled group of fields.
 7. **Save form.** You'll land back on the Forms list, where the new
    shortcode is shown — click it to copy.
 
@@ -174,19 +199,18 @@ plugins/formbuilder/
 │   ├── download-pdf.php              On-demand PDF regeneration + download
 │   └── templates/
 │       ├── forms.php                  Forms list
-│       ├── edit.php                   Form editor (name, recipient, fields)
+│       ├── edit.php                   Form editor (name, recipient, visual
+│       │                               builder data islands)
 │       ├── submissions.php            Submissions list, filterable by form
-│       ├── settings.php               Default sender identity
-│       └── partials/field-row.php     Single field row, shared between the
-│                                       initial render and the JS row template
+│       └── settings.php               Default sender identity
 ├── assets/
 │   ├── css/formbuilder-form.css       Public form styles
 │   ├── css/formbuilder-admin-embed.css Admin view styles (loaded inside the
 │   │                                   core admin layout)
 │   ├── js/formbuilder-form.js         Public form widget — AJAX submit,
 │   │                                   inline success/error message
-│   └── js/formbuilder-editor.js       Admin field editor — add/remove/
-│                                       reorder rows, dropdown-options toggle
+│   └── js/formbuilder-editor.js       Admin visual builder — sections, tiles,
+│                                       side panel, drag-and-drop
 └── lang/                              Translations — en/fr/es, front + admin
 ```
 
@@ -218,10 +242,12 @@ filesystem position (`fb_site_base_url()`, `fb_plugin_base_url()`,
 rather than assuming the CMS lives at the domain root — works whether the
 CMS is installed at `https://example.com/` or `https://example.com/cms/`.
 
-**Field order = submission order.** Reordering fields in the editor is a
-pure drag-and-drop DOM operation — the save endpoint reads every
-`field_label[]` / `field_key[]` / etc. array in the order they appear in
-the submitted HTML, so no separate "position" value needs to be tracked.
+**Field order = submission order.** The builder posts a single `schema`
+JSON (sections, each with its fields in display order). The save endpoint
+flattens it to one ordered list, a titled section becoming a `section`
+field, so no separate "position" value needs to be tracked. Forms saved
+by older versions are upgraded on read: the former separator becomes a
+divider line or a blank space, and half width stays half width.
 
 ### PDF generation without a third-party library
 

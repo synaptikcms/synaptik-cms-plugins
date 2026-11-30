@@ -104,7 +104,12 @@ function nl_get_mailer(): ?PHPMailer
         $mailer->Password = nl_load_smtp_password();
     }
 
-    $mailer->setFrom($from['email'], $from['name']);
+    try {
+        $mailer->setFrom($from['email'], $from['name']);
+    } catch (PHPMailerException $e) {
+        nl_log_mail_error('nl_get_mailer', $mailer->ErrorInfo);
+        return null;
+    }
 
     return $mailer;
 }
@@ -196,7 +201,7 @@ function nl_html_to_plain_text(string $html): string
  * (multipart/alternative). Used for newsletters (custom or digest), where
  * content comes from the CMS's rich-text editor.
  */
-function nl_send_html_mail(string $toEmail, string $subject, string $bodyHtml): bool
+function nl_send_html_mail(string $toEmail, string $subject, string $bodyHtml, ?string $plainText = null): bool
 {
     $mailer = nl_get_mailer();
     if ($mailer !== null) {
@@ -205,7 +210,7 @@ function nl_send_html_mail(string $toEmail, string $subject, string $bodyHtml): 
             $mailer->Subject = $subject;
             $mailer->isHTML(true);
             $mailer->Body    = nl_wrap_email_html($bodyHtml);
-            $mailer->AltBody = nl_html_to_plain_text($bodyHtml);
+            $mailer->AltBody = ($plainText ?? nl_html_to_plain_text($bodyHtml));
 
             return $mailer->send();
         } catch (PHPMailerException $e) {
@@ -218,7 +223,7 @@ function nl_send_html_mail(string $toEmail, string $subject, string $bodyHtml): 
     // before SMTP support existed — used whenever SMTP isn't configured.
     $from    = nl_from_address();
     $boundary = 'nl_' . bin2hex(random_bytes(16));
-    $plain   = nl_html_to_plain_text($bodyHtml);
+    $plain   = ($plainText ?? nl_html_to_plain_text($bodyHtml));
 
     $headers  = "From: " . nl_sanitize_header($from['name']) . ' <' . nl_sanitize_header($from['email']) . ">\r\n";
     $headers .= "MIME-Version: 1.0\r\n";
@@ -260,16 +265,90 @@ function nl_wrap_email_html(string $contentHtml): string
 /**
  * Sends the double opt-in confirmation email with a signed confirm link.
  */
+function nl_build_confirm_link(string $subscriberId): string
+{
+    return nl_site_base_url() . 'newsletter/confirm/' . nl_generate_action_token($subscriberId, 'confirm') . '/';
+}
+
+function nl_confirm_email_texts(bool $reminder): array
+{
+    $settings = nl_load_settings();
+    $custom   = fn(string $key): string => trim((string)($settings[$key] ?? ''));
+
+    return [
+        'subject' => $reminder
+            ? nl_t('newsletter_reminder_subject', 'Reminder: please confirm your subscription')
+            : ($custom('confirm_subject') ?: nl_t('newsletter_confirm_subject', 'Please confirm your subscription')),
+        'title'   => $custom('confirm_title') ?: nl_t('newsletter_confirm_title', 'Confirm your subscription'),
+        'message' => $reminder
+            ? nl_t('newsletter_reminder_body_intro', 'You signed up for our newsletter but have not confirmed your email yet. Confirm it to start receiving the newsletter.')
+            : ($custom('confirm_message') ?: nl_t('newsletter_confirm_message_default', 'One last step: confirm your email address to start receiving our newsletter.')),
+        'button'  => $custom('confirm_button') ?: nl_t('newsletter_confirm_button', 'Confirm my subscription'),
+        'ignore'  => nl_t('newsletter_confirm_body_ignore', "If you didn't request this, you can safely ignore this email."),
+    ];
+}
+
+function nl_send_subscription_email(string $subscriberId, string $email, bool $reminder): bool
+{
+    $texts = nl_confirm_email_texts($reminder);
+    $link  = nl_build_confirm_link($subscriberId);
+    $name  = nl_subscriber_name(nl_get_subscriber($subscriberId));
+    $site  = nl_site_title();
+
+    $brand = nl_button_color() ?: '#2563eb';
+    $on    = nl_button_text_color($brand);
+    $esc   = fn(string $v): string => htmlspecialchars($v, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+
+    $messageHtml = nl2br(nl_apply_placeholders($esc($texts['message']), $email, $name));
+
+    $html = '<div style="background:' . $brand . ';color:' . $on . ';padding:18px 24px;border-radius:8px 8px 0 0;font-size:15px;font-weight:700;letter-spacing:.02em;">' . $esc($site) . '</div>'
+        . '<div style="padding:28px 24px 8px;border:1px solid #e2e8f0;border-top:0;border-radius:0 0 8px 8px;">'
+        . '<h1 style="margin:0 0 14px;font-size:22px;line-height:1.3;color:#0f172a;">' . $esc($texts['title']) . '</h1>'
+        . '<p style="margin:0 0 24px;font-size:15px;color:#334155;">' . $messageHtml . '</p>'
+        . '<table role="presentation" cellpadding="0" cellspacing="0" style="margin:0 0 24px;"><tr><td style="background:' . $brand . ';border-radius:6px;">'
+        . '<a href="' . $esc($link) . '" style="display:inline-block;padding:13px 28px;font-size:15px;font-weight:700;color:' . $on . ';text-decoration:none;">' . $esc($texts['button']) . '</a>'
+        . '</td></tr></table>'
+        . '<p style="margin:0 0 20px;font-size:12px;color:#94a3b8;line-height:1.5;">' . $esc($texts['ignore']) . '</p>'
+        . '</div>';
+
+    $plain = $texts['title'] . "\n\n"
+        . nl_html_to_plain_text($messageHtml) . "\n\n"
+        . $texts['button'] . ' : ' . $link . "\n\n"
+        . $texts['ignore'];
+
+    return nl_send_html_mail($email, $texts['subject'], $html, $plain);
+}
+
+function nl_send_reminder_email(string $subscriberId, string $email): bool
+{
+    return nl_send_subscription_email($subscriberId, $email, true);
+}
+
+function nl_run_reminders(int $limit = 20): array
+{
+    $result = ['sent' => 0, 'failed' => 0, 'remaining' => 0];
+    $due    = nl_pending_reminders_due(nl_reminder_days());
+
+    foreach (array_slice($due, 0, $limit) as $id) {
+        $subscriber = nl_get_subscriber($id);
+        if ($subscriber === null) continue;
+
+        if (nl_send_reminder_email($id, $subscriber['email'])) {
+            nl_mark_pending_mail_sent($id, 'reminder');
+            $result['sent']++;
+        } else {
+            nl_mark_reminder_failed($id);
+            $result['failed']++;
+        }
+    }
+
+    $result['remaining'] = max(0, count($due) - $result['sent'] - $result['failed']);
+    return $result;
+}
+
 function nl_send_confirmation_email(string $subscriberId, string $email): bool
 {
-    $link = nl_plugin_base_url() . 'newsletter-confirm.php?token=' . urlencode(nl_generate_action_token($subscriberId, 'confirm'));
-
-    $subject = nl_t('newsletter_confirm_subject', 'Please confirm your subscription');
-    $body    = nl_t('newsletter_confirm_body_intro', 'One last step — confirm your email to start receiving the newsletter:') . "\n\n"
-             . $link . "\n\n"
-             . nl_t('newsletter_confirm_body_ignore', "If you didn't request this, you can safely ignore this email.");
-
-    return nl_send_plain_mail($email, $subject, $body);
+    return nl_send_subscription_email($subscriberId, $email, false);
 }
 
 /**
@@ -277,14 +356,19 @@ function nl_send_confirmation_email(string $subscriberId, string $email): bool
  */
 function nl_send_welcome_email(string $email): bool
 {
-    $unsubscribeLink = nl_build_unsubscribe_link_for_email($email);
-
+    $found   = nl_find_by_email($email);
     $subject = nl_t('newsletter_welcome_subject', 'Subscription confirmed');
-    $body    = nl_t('newsletter_welcome_body', 'Your subscription is confirmed. You will now receive our newsletter.') . "\n\n"
-             . nl_t('newsletter_unsubscribe_hint_plain', 'You can unsubscribe at any time:') . "\n"
-             . $unsubscribeLink;
+    $message = nl_t('newsletter_welcome_body', 'Your subscription is confirmed. You will now receive our newsletter.');
 
-    return nl_send_plain_mail($email, $subject, $body);
+    $html  = '<p style="margin:0 0 16px;font-size:15px;color:#334155;">' . htmlspecialchars($message, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') . '</p>';
+    $plain = $message;
+
+    if ($found !== null) {
+        $html  = nl_append_unsubscribe_footer($html, $found[0]);
+        $plain .= "\n\n" . nl_t('newsletter_unsubscribe_hint_plain', 'You can unsubscribe at any time:') . "\n" . nl_build_unsubscribe_link($found[0]);
+    }
+
+    return nl_send_html_mail($email, $subject, $html, $plain);
 }
 
 /**
@@ -303,7 +387,7 @@ function nl_build_unsubscribe_link_for_email(string $email): string
 
 function nl_build_unsubscribe_link(string $subscriberId): string
 {
-    return nl_plugin_base_url() . 'newsletter-unsubscribe.php?token=' . urlencode(nl_generate_action_token($subscriberId, 'unsubscribe'));
+    return nl_site_base_url() . 'newsletter/unsubscribe/' . nl_generate_action_token($subscriberId, 'unsubscribe') . '/';
 }
 
 /**
@@ -381,9 +465,6 @@ function nl_render_digest_template(string $articlesHtml, string $recipientEmail,
 {
     $settings = nl_load_settings();
     $template = trim($settings['digest_template'] ?? '');
-
-    $coreSettings = function_exists('loadConfig') ? loadConfig() : [];
-    $siteName = $coreSettings['site_title'] ?? '';
 
     if ($template === '') {
         $greeting = htmlspecialchars(nl_t('newsletter_digest_default_greeting', 'Hello,'));

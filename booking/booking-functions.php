@@ -384,7 +384,7 @@ function bk_site_base_url(): string
     $isHttps = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off')
              || (!empty($_SERVER['HTTP_X_FORWARDED_PROTO']) && $_SERVER['HTTP_X_FORWARDED_PROTO'] === 'https')
              || (!empty($_SERVER['HTTP_X_FORWARDED_SSL']) && $_SERVER['HTTP_X_FORWARDED_SSL'] === 'on');
-    $host = ($isHttps ? 'https' : 'http') . '://' . ($_SERVER['HTTP_HOST'] ?? 'localhost');
+    $host = ($isHttps ? 'https' : 'http') . '://' . bk_request_host();
 
     $cmsRootFilesystemPath = dirname(__DIR__, 2); // plugins/booking/ -> plugins/ -> CMS root
     $documentRoot          = rtrim(str_replace('\\', '/', $_SERVER['DOCUMENT_ROOT'] ?? ''), '/');
@@ -435,7 +435,7 @@ function bk_build_client_cancel_link(string $appointmentId): string
 function bk_from_address(): array
 {
     $settings = bk_load_settings();
-    $host     = $_SERVER['HTTP_HOST'] ?? 'localhost';
+    $host     = preg_replace('/:\d+$/', '', bk_request_host());
 
     $email = $settings['from_email'] !== '' ? $settings['from_email'] : ('noreply@' . $host);
 
@@ -887,4 +887,39 @@ function bk_compute_end_time(string $date, string $startTime, string $typeKey): 
     if ($ts === false) return null;
 
     return date('H:i', $ts + ((int)$type['duration'] * 60));
+}
+
+function bk_find_overlapping_appointment(string $date, string $startTime, string $endTime): ?array
+{
+    $start = strtotime($date . ' ' . $startTime);
+    $end   = strtotime($date . ' ' . $endTime);
+    if ($start === false || $end === false) return null;
+
+    foreach (bk_load_booked_slots_for_date($date) as $entry) {
+        $bStart = strtotime($date . ' ' . $entry['start_time']);
+        $bEnd   = strtotime($date . ' ' . $entry['end_time']);
+        if ($start < $bEnd && $end > $bStart) {
+            return $entry;
+        }
+    }
+    return null;
+}
+
+function bk_request_host(): string
+{
+    if (function_exists('_sl_request_host')) {
+        $h = _sl_request_host();
+        return $h !== '' ? $h : 'localhost';
+    }
+    static $canonical = null;
+    if ($canonical === null) {
+        $canonical = '';
+        $path = dirname(__DIR__, 2) . '/config.json';
+        $cfg  = is_file($path) ? json_decode((string)file_get_contents($path), true) : null;
+        if (is_array($cfg)) $canonical = strtolower(trim((string)($cfg['canonical_host'] ?? '')));
+    }
+    $pattern = '/^(\\[[0-9a-f:]+\\]|[a-z0-9.\\-]+)(:\\d{1,5})?$/';
+    if ($canonical !== '' && preg_match($pattern, $canonical)) return $canonical;
+    $raw = strtolower((string)($_SERVER['HTTP_HOST'] ?? ''));
+    return preg_match($pattern, $raw) ? $raw : 'localhost';
 }

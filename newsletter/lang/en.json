@@ -36,5 +36,10 @@
     "newsletter_back_to_site": "Back to the site",
     "newsletter_name_label": "Full name",
     "newsletter_name_placeholder": "Full name",
-    "newsletter_error_name": "Please enter your name."
+    "newsletter_error_name": "Please enter your name.",
+    "newsletter_reminder_subject": "Reminder: please confirm your subscription",
+    "newsletter_reminder_body_intro": "You signed up for our newsletter but have not confirmed your email yet. Confirm it to start receiving the newsletter.",
+    "newsletter_confirm_title": "Confirm your subscription",
+    "newsletter_confirm_message_default": "One last step: confirm your email address to start receiving our newsletter.",
+    "newsletter_confirm_button": "Confirm my subscription"
 }

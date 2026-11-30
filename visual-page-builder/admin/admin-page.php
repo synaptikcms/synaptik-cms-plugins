@@ -76,7 +76,10 @@ function vpb_client_fields(array $defs, array $manifest): array
         if (!empty($def['md'])) {
             $row['md'] = true;
         }
-        if ($row['t'] === 'select') {
+        if ($row['t'] === 'select' && vpb_is_dynamic_options($def['o'] ?? null)) {
+            $row['od'] = substr((string)$def['o'], 1);
+            $GLOBALS['_vpb_dyn_used'][$row['od']] = true;
+        } elseif ($row['t'] === 'select') {
             $row['o'] = vpb_field_options($def, $manifest);
         }
         if ($row['t'] === 'items') {
@@ -101,6 +104,9 @@ function vpb_front_type_slug(string $type): string
     $config   = vpb_config();
     $override = (string)($config['type_labels'][$type]['singular'] ?? '');
     $slug     = $override;
+    if ($slug === '' && vpb_is_custom_type($type)) {
+        $slug = (string)(vpb_registry()[$type]['url_base'] ?? '');
+    }
     if ($slug === '') {
         $lang = preg_match('/^[a-z]{2}$/', (string)($config['active_language'] ?? '')) ? $config['active_language'] : 'en';
         foreach ([$lang, 'en'] as $code) {
@@ -116,6 +122,18 @@ function vpb_front_type_slug(string $type): string
     return $slug !== '' ? $slug : $type;
 }
 
+function vpb_new_label(string $type): string
+{
+    if (!vpb_is_custom_type($type)) return vpb_t('vpb_new_' . $type);
+    return sprintf(vpb_t('vpb_new_item'), vpb_type_label($type, false));
+}
+
+function vpb_new_title_label(string $type): string
+{
+    if ($type === 'page') return vpb_t('vpb_new_title');
+    return vpb_is_custom_type($type) ? vpb_t('vpb_new_title_item') : vpb_t('vpb_new_title_' . $type);
+}
+
 function vpb_target_url(array $target): string
 {
     $type = (string)($target['type'] ?? 'page');
@@ -129,7 +147,7 @@ function vpb_target_url(array $target): string
         $catPath = (string)getCategoryPath(sanitizeSlug($category), ['categories' => sl_load_categories()]);
     }
     $parts = [];
-    if ($type === 'project' || $catPath === '') $parts[] = vpb_front_type_slug($type);
+    if ($type !== 'article' || $catPath === '') $parts[] = vpb_front_type_slug($type);
     if ($catPath !== '') $parts[] = $catPath;
     $parts[] = $slug;
     return vpb_site_base_url() . implode('/', $parts) . '/';
@@ -151,7 +169,7 @@ function vpb_ensure_item_content(array $target): void
 
 function vpb_create_page(string $title, string $starter, array $manifest, string $type = 'page'): ?string
 {
-    if (!in_array($type, ['page', 'article', 'project'], true) || !function_exists('sl_admin_save_item')) return null;
+    if (!vpb_type_exists($type) || !function_exists('sl_admin_save_item')) return null;
     $template = (string)($manifest['page_template'] ?? '');
     if ($type === 'page' && $template === '' && empty($manifest['generic'])) return null;
     $title = trim(preg_replace('/\s+/u', ' ', $title));
@@ -181,6 +199,7 @@ function vpb_create_page(string $title, string $starter, array $manifest, string
     if ($type === 'page') $item['page_template'] = $template;
     if ($type === 'article') $item += ['summary' => '', 'show_on_homepage' => false, 'show_related_items' => false];
     if ($type === 'project') $item += ['description' => '', 'show_on_homepage' => false, 'show_related_items' => false];
+    if (vpb_is_custom_type($type)) $item += ['custom_fields' => []];
     $fileSlug = sl_unique_file_slug($type, $slug);
     if (!sl_admin_save_item($type, $fileSlug, $item)) return null;
     $entry          = sl_admin_extract_index_entry($type, $item);
@@ -240,7 +259,7 @@ function visual_page_builder_render_admin_page(string $view): array
 
     if ($view === 'new') {
         $ctype = (string)($_REQUEST['ctype'] ?? 'page');
-        if (!in_array($ctype, ['page', 'article', 'project'], true)) $ctype = 'page';
+        if (!vpb_type_exists($ctype)) $ctype = 'page';
         if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $starter = (string)($_POST['starter'] ?? '');
             $created = vpb_verify_csrf(trim((string)($_POST['_csrf'] ?? ''))) && isset($manifest['starters'][$starter])
@@ -259,7 +278,7 @@ function visual_page_builder_render_admin_page(string $view): array
             <form method="post" class="vpb-new">
                 <input type="hidden" name="_csrf" value="<?php echo hsc(vpb_generate_csrf()); ?>">
                 <input type="hidden" name="ctype" value="<?php echo hsc($ctype); ?>">
-                <label class="vpb-label" for="vpb-new-title"><?php echo hsc(vpb_t($ctype === 'page' ? 'vpb_new_title' : 'vpb_new_title_' . $ctype)); ?></label>
+                <label class="vpb-label" for="vpb-new-title"><?php echo hsc(vpb_new_title_label($ctype)); ?></label>
                 <input type="text" id="vpb-new-title" name="title" maxlength="120" required value="<?php echo hsc((string)($_POST['title'] ?? '')); ?>">
                 <p class="vpb-label"><?php echo hsc(vpb_t('vpb_new_starter')); ?></p>
                 <div class="vpb-starters">
@@ -272,11 +291,11 @@ function visual_page_builder_render_admin_page(string $view): array
                     <?php $first = false; endforeach; ?>
                 </div>
                 <p><button type="submit" class="btn btn-primary"><?php echo hsc(vpb_t('vpb_create')); ?></button>
-                <a class="btn btn-outline" href="<?php echo hsc(vpb_admin_page_url(['ctype' => $ctype])); ?>"><?php echo hsc(vpb_t('vpb_type_' . $ctype)); ?></a></p>
+                <a class="btn btn-outline" href="<?php echo hsc(vpb_admin_page_url(['ctype' => $ctype])); ?>"><?php echo hsc(vpb_type_label($ctype)); ?></a></p>
             </form>
         </div>
         <?php
-        return ['title' => $title . ' — ' . vpb_t('vpb_new_' . $ctype), 'html' => ob_get_clean(), 'extra_head' => $head];
+        return ['title' => $title . ' — ' . vpb_new_label($ctype), 'html' => ob_get_clean(), 'extra_head' => $head];
     }
 
     if ($view === 'edit' && isset($targets[$key])) {
@@ -291,6 +310,7 @@ function visual_page_builder_render_admin_page(string $view): array
             'rev'        => vpb_layout_rev($key),
             'draft'      => vpb_pending_draft($key, $manifest),
             'types'      => vpb_client_types($manifest),
+            'dyn'        => vpb_client_dyn(),
             'bgs'        => $manifest['bgs'] ?? [],
             'links'      => $manifest['links'] ?? [],
             'langs'      => array_values(array_unique(array_merge([vpb_default_lang()], vpb_langs()))),
@@ -316,20 +336,20 @@ function visual_page_builder_render_admin_page(string $view): array
     }
 
     $ctype = (string)($_GET['ctype'] ?? 'page');
-    if (!in_array($ctype, ['page', 'article', 'project'], true)) $ctype = 'page';
+    if (!vpb_type_exists($ctype)) $ctype = 'page';
     ob_start();
     ?>
     <div class="vpb-wrap">
         <div class="vpb-listbar">
             <p class="vpb-hint"><?php echo hsc(vpb_t('vpb_list_hint')); ?></p>
             <?php if ($ctype !== 'page' || ($manifest['page_template'] ?? '') !== '' || !empty($manifest['generic'])): ?>
-            <a class="btn btn-primary" href="<?php echo hsc(vpb_admin_page_url(['view' => 'new', 'ctype' => $ctype])); ?>">+ <?php echo hsc(vpb_t('vpb_new_' . $ctype)); ?></a>
+            <a class="btn btn-primary" href="<?php echo hsc(vpb_admin_page_url(['view' => 'new', 'ctype' => $ctype])); ?>">+ <?php echo hsc(vpb_new_label($ctype)); ?></a>
             <?php endif; ?>
         </div>
         <?php if (isset($_GET['deleted'])): ?><div class="message <?php echo $_GET['deleted'] === '1' ? 'success' : 'error'; ?>"><?php echo hsc(vpb_t($_GET['deleted'] === '1' ? 'vpb_page_deleted' : 'vpb_page_delete_error')); ?></div><?php endif; ?>
         <div class="vpb-tabs-list">
-            <?php foreach (['page', 'article', 'project'] as $ct): ?>
-            <a class="btn btn-sm <?php echo $ct === $ctype ? 'btn-primary' : 'btn-outline'; ?>" href="<?php echo hsc(vpb_admin_page_url(['ctype' => $ct])); ?>"><?php echo hsc(vpb_t('vpb_type_' . $ct)); ?></a>
+            <?php foreach (vpb_type_slugs() as $ct): ?>
+            <a class="btn btn-sm <?php echo $ct === $ctype ? 'btn-primary' : 'btn-outline'; ?>" href="<?php echo hsc(vpb_admin_page_url(['ctype' => $ct])); ?>"><?php echo hsc(vpb_type_label($ct)); ?></a>
             <?php endforeach; ?>
         </div>
         <div class="table-wrap">

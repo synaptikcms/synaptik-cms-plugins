@@ -41,6 +41,8 @@
 .fb-field label { font-weight: 600; font-size: 0.88rem; }
 .fb-field input[type="text"], .fb-field input[type="email"], .fb-field input[type="url"] { padding: 0.55rem 0.7rem; border: 1px solid var(--fb-a-border); border-radius: 6px; background: var(--fb-a-field); color: var(--fb-a-text); font-size: 0.92rem; }
 .fb-field-help { margin: 0; font-size: 0.78rem; color: var(--fb-a-text-muted); }
+.fb-color-row { display: flex; align-items: center; gap: 0.75rem; flex-wrap: wrap; }
+.fb-color-row input[type="color"] { width: 42px; height: 32px; padding: 0; border: 1px solid var(--fb-a-border); border-radius: 6px; background: none; cursor: pointer; }
 .fb-field--checkbox label { display: flex; align-items: center; gap: 0.5rem; font-weight: 600; font-size: 0.88rem; cursor: pointer; }
 /* Custom-drawn checkbox (filled square, white checkmark) matching the * core admin's .checkbox-label component (admin-base.css), rather than * the previous accent-color-only native rendering, which looks different * across browsers (Firefox/Safari render accent-color less rounded/filled * than Chrome) and didn't match the rest of the admin. */
 .fb-field--checkbox input[type="checkbox"] { appearance: none; -webkit-appearance: none; width: 18px; height: 18px; margin: 0; padding: 0; flex-shrink: 0; border: 2px solid var(--border-strong, var(--fb-a-border)); border-radius: 4px; background-color: var(--fb-a-field); position: relative; cursor: pointer; transition: background-color .15s ease, border-color .15s ease; }
@@ -55,27 +57,72 @@
 .fb-required-toggle input[type="checkbox"]:checked::after { content: ''; position: absolute; left: 4px; top: 0; width: 5px; height: 9px; border: solid #fff; border-width: 0 2px 2px 0; transform: rotate(45deg); }
 .fb-required-toggle input[type="checkbox"]:focus-visible { outline: none; box-shadow: var(--focus-ring, 0 0 0 3px rgba(79, 167, 92, .3)); }
 .fb-form-actions { display: flex; gap: 0.6rem; }
-/* ─── Field editor rows ──────────────────────────────────────────────── */
-.fb-fields-header, .fb-field-row { display: grid; grid-template-columns: 1.6rem 1.4fr 1.1fr 1fr 0.9fr 0.5fr auto; gap: 0.6rem; align-items: center; padding: 0.5rem 0; }
-.fb-cell-invisible { visibility: hidden; pointer-events: none; }
-.fb-fields-header { font-size: 0.78rem; color: var(--fb-a-text-muted); text-transform: uppercase; letter-spacing: 0.02em; border-bottom: 1px solid var(--fb-a-border); }
-.fb-field-row { border-bottom: 1px solid var(--fb-a-border); }
-.fb-field-row.fb-field-row--dragging { opacity: 0.4; }
-.fb-field-row.fb-field-row--drop-before { box-shadow: 0 -2px 0 0 var(--fb-a-primary); }
-.fb-field-row.fb-field-row--drop-after { box-shadow: 0 2px 0 0 var(--fb-a-primary); }
-.fb-drag-handle { display: flex; align-items: center; justify-content: center; color: var(--fb-a-text-muted); cursor: grab; padding: 0.25rem; }
-.fb-drag-handle:active { cursor: grabbing; }
-.fb-field-row input[type="text"], .fb-field-row select { padding: 0.5rem 0.6rem; border: 1px solid var(--fb-a-border); border-radius: 6px; background: var(--fb-a-field); color: var(--fb-a-text); font-size: 0.88rem; width: 100%; }
-/* The shorthand `background` above resets background-image too, wiping * out the dropdown chevron admin-base.css sets on every <select> — * reapplied here rather than switching the rule above to background-color, * to avoid touching a property already relied on elsewhere in this file. */
-.fb-field-row select { appearance: none; -webkit-appearance: none; padding-right: 2.2rem; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' fill='%23889' viewBox='0 0 16 16'%3E%3Cpath d='M7.247 11.14L2.451 5.658C1.885 5.013 2.345 4 3.204 4h9.592a1 1 0 0 1 .753 1.659l-4.796 5.48a1 1 0 0 1-1.506 0z'/%3E%3C/svg%3E"); background-repeat: no-repeat; background-position: calc(100% - 10px) center; }
-.fb-field-options { grid-column: 1 / -1; display: flex; flex-direction: column; gap: 0.3rem; padding: 0 0 10px 40px; }
-.fb-field-options[hidden] { display: none; }
-.fb-field-options label { font-size: 0.78rem; color: var(--fb-a-text-muted); }
-.fb-field-options textarea { padding: 0.5rem 0.6rem; border: 1px solid var(--fb-a-border); border-radius: 6px; background: var(--fb-a-field); color: var(--fb-a-text); font-size: 0.88rem; font-family: inherit; max-width: 400px; }
-#fb-add-field { margin-top: 0.75rem; }
+/* ─── Visual field builder ───────────────────────────────────────────── */
+.fbb-wrap { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 1rem; align-items: start; margin-bottom: 0.75rem; }
+.fbb-list { display: flex; flex-direction: column; gap: 0.75rem; min-width: 0; }
+.fbb-panel { position: sticky; top: 1rem; max-height: calc(100vh - 6rem); overflow-y: auto; padding: 0.9rem 1rem; background: var(--fb-a-surface); border: 1px solid var(--fb-a-border); border-radius: 8px; }
+.fbb-panel-body { display: flex; flex-direction: column; gap: 0.7rem; }
+.fbb-panel-head { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; }
+.fbb-panel-head strong { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 0.85rem; color: var(--fb-a-text-muted); font-weight: 500; }
+.fbb-panel-actions, .fbb-actions { display: flex; gap: 0.2rem; flex: none; }
+.fbb-btn { margin: 0; padding: 0.3rem 0.55rem; font-size: 0.8rem; }
+.fbb-btn.fbb-on { background: var(--fb-a-primary); border-color: var(--fb-a-primary); color: var(--fb-a-on-primary); }
+.fbb-labelled { display: flex; flex-direction: column; gap: 0.2rem; min-width: 0; }
+.fbb-labelled > label { font-size: 0.72rem; color: var(--fb-a-text-muted); font-weight: 600; }
+.fbb-row { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.5rem; }
+.fbb-extra { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.5rem; }
+.fbb-widths { display: flex; flex-wrap: wrap; gap: 0.3rem; }
+.fbb-panel input[type="text"], .fbb-panel select, .fbb-panel textarea, .fbb-sec-head input[type="text"], .fbb-quick-input, .fbb-paste textarea { padding: 0.5rem 0.6rem; border: 1px solid var(--fb-a-border); border-radius: 6px; background: var(--fb-a-field); color: var(--fb-a-text); font-size: 0.88rem; font-family: inherit; width: 100%; box-sizing: border-box; }
+.fbb-panel select { appearance: none; -webkit-appearance: none; padding-right: 2.2rem; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' fill='%23889' viewBox='0 0 16 16'%3E%3Cpath d='M7.247 11.14L2.451 5.658C1.885 5.013 2.345 4 3.204 4h9.592a1 1 0 0 1 .753 1.659l-4.796 5.48a1 1 0 0 1-1.506 0z'/%3E%3C/svg%3E"); background-repeat: no-repeat; background-position: calc(100% - 10px) center; }
+.fbb-key { font-family: ui-monospace, monospace; }
+.fbb-sec { border: 1px solid var(--fb-a-border); border-radius: 8px; background: var(--fb-a-surface); }
+.fbb-sec.dragging { opacity: 0.4; }
+.fbb-sec.drop-before { box-shadow: 0 -3px 0 0 var(--fb-a-primary); }
+.fbb-sec.drop-after { box-shadow: 0 3px 0 0 var(--fb-a-primary); }
+.fbb-sec-head { display: flex; gap: 0.5rem; align-items: center; padding: 0.35rem 0.6rem; border-bottom: 1px solid var(--fb-a-border); }
+.fbb-sec-head input[type="text"] { font-weight: 600; flex: 1; min-width: 0; }
+.fbb-count { font-size: 0.78rem; color: var(--fb-a-text-muted); white-space: nowrap; }
+.fbb-sec-body { padding: 0.6rem; display: flex; flex-direction: column; gap: 0.5rem; }
+.fbb-sec-body[hidden] { display: none; }
+.fbb-sec-body.drop-end { box-shadow: inset 0 -3px 0 0 var(--fb-a-primary); }
+.fbb-handle { cursor: grab; color: var(--fb-a-text-muted); user-select: none; padding: 0 0.35rem; font-size: 1.1rem; line-height: 1; align-self: center; }
+.fbb-handle:active { cursor: grabbing; }
+.fbb-grid { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 0.5rem; min-height: 2rem; }
+.fbb-tile { grid-column: span 4; display: flex; flex-direction: column; gap: 0.35rem; min-width: 0; padding: 0.35rem 0.6rem 0.65rem; border: 1px solid var(--fb-a-border); border-radius: 8px; background: var(--fb-a-surface-2); cursor: pointer; }
+.fbb-tile.w3 { grid-column: span 3; }
+.fbb-tile.w6 { grid-column: span 6; }
+.fbb-tile.w8 { grid-column: span 8; }
+.fbb-tile.w9 { grid-column: span 9; }
+.fbb-tile.wide { grid-column: 1 / -1; }
+.fbb-tile.dragging { opacity: 0.4; }
+.fbb-tile.drop-before:not(.wide) { box-shadow: -4px 0 0 0 var(--fb-a-primary); }
+.fbb-tile.drop-after:not(.wide) { box-shadow: 4px 0 0 0 var(--fb-a-primary); }
+.fbb-tile.wide.drop-before { box-shadow: 0 -3px 0 0 var(--fb-a-primary); }
+.fbb-tile.wide.drop-after { box-shadow: 0 3px 0 0 var(--fb-a-primary); }
+.fbb-tile.fbb-sel { border-color: var(--fb-a-primary); box-shadow: 0 0 0 2px color-mix(in srgb, var(--fb-a-primary) 35%, transparent); }
+.fbb-bar { display: flex; align-items: center; gap: 0.5rem; }
+.fbb-label-text { font-size: 0.85rem; font-weight: 600; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fbb-tile input[type="text"], .fbb-tile textarea, .fbb-tile select { width: 100%; box-sizing: border-box; padding: 0.4rem 0.55rem; border: 1px solid var(--fb-a-border); border-radius: 6px; background: var(--fb-a-field); color: var(--fb-a-text); font-family: inherit; pointer-events: none; opacity: 0.7; }
+.fbb-mock-note { padding: 0.5rem 0.7rem; border-radius: 6px; font-size: 0.85rem; border-left: 4px solid #2563eb; background: rgba(37, 99, 235, 0.12); color: var(--fb-a-text); white-space: pre-wrap; }
+.fbb-mock-note.fbb-tone-tip { border-left-color: #16a34a; background: rgba(22, 163, 74, 0.12); }
+.fbb-mock-note.fbb-tone-warn { border-left-color: #d97706; background: rgba(217, 119, 6, 0.14); }
+.fbb-mock-spacer { height: 1rem; border: 1px dashed var(--fb-a-border); border-radius: 4px; }
+.fbb-tile hr { width: 100%; border: none; border-top: 1px solid var(--fb-a-border); margin: 0.3rem 0; }
+.fbb-quick { display: flex; flex-direction: column; gap: 0.5rem; margin-top: 0.25rem; }
+.fbb-quick-row { display: flex; gap: 0.5rem; }
+.fbb-quick-input { flex: 1; min-width: 0; }
+.fbb-paste { display: flex; flex-direction: column; gap: 0.5rem; }
+.fbb-paste[hidden] { display: none; }
+@media (max-width: 900px) {
+    .fbb-wrap { grid-template-columns: minmax(0, 1fr); }
+    .fbb-panel { position: static; max-height: none; }
+    .fbb-tile, .fbb-tile.w3 { grid-column: span 6; }
+    .fbb-tile.w8, .fbb-tile.w9 { grid-column: 1 / -1; }
+}
 /* ─── Filter bar (submissions view) ─────────────────────────────────── */
 .fb-filter-form { display: flex; align-items: center; gap: 0.6rem; margin-bottom: 1.25rem; }
 .fb-filter-form select { padding: 0.5rem 0.7rem; border: 1px solid var(--fb-a-border); border-radius: 6px; background: var(--fb-a-surface-2); color: var(--fb-a-text); }
-/* Same background-image reset as .fb-field-row select above. */
+/* Same background-image reset as .fbb-panel select above. */
 .fb-filter-form select { appearance: none; -webkit-appearance: none; padding-right: 2.2rem; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' fill='%23889' viewBox='0 0 16 16'%3E%3Cpath d='M7.247 11.14L2.451 5.658C1.885 5.013 2.345 4 3.204 4h9.592a1 1 0 0 1 .753 1.659l-4.796 5.48a1 1 0 0 1-1.506 0z'/%3E%3C/svg%3E"); background-repeat: no-repeat; background-position: calc(100% - 10px) center; }
 .message.success { background: var(--success-soft, #f0fdf4); color: var(--success, #16a34a); border: 1px solid var(--success, #16a34a); border-radius: 6px; padding: 0.6rem 0.9rem; margin-bottom: 1rem; }
+.message.error { background: var(--fb-a-danger-bg); color: var(--fb-a-danger); border: 1px solid var(--fb-a-danger); border-radius: 6px; padding: 0.6rem 0.9rem; margin-bottom: 1rem; }

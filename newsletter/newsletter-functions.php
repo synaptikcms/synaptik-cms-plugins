@@ -9,6 +9,13 @@ if (realpath(__FILE__) === realpath($_SERVER['SCRIPT_FILENAME'] ?? '')) { http_r
 if (defined('NL_FUNCTIONS_LOADED')) return;
 define('NL_FUNCTIONS_LOADED', true);
 
+if (!function_exists('hsc')) {
+    function hsc(?string $s, int $flags = ENT_QUOTES | ENT_SUBSTITUTE, string $enc = 'UTF-8'): string
+    {
+        return htmlspecialchars((string) ($s ?? ''), $flags, $enc);
+    }
+}
+
 require_once __DIR__ . '/newsletter-data-layer.php';
 
 function nl_settings_path(): string
@@ -36,6 +43,12 @@ function nl_default_settings(): array
         // Whether the subscriber-count widget appears on the main admin
         // dashboard (see newsletter-init.php, 'admin_dashboard' hook).
         'show_dashboard_widget' => true,
+        'reminder_days'       => 0,
+        'confirm_subject'     => '',
+        'confirm_title'       => '',
+        'confirm_message'     => '',
+        'confirm_button'      => '',
+        'site_url'            => '',
         // SMTP transport configuration (Settings → SMTP tab). When disabled
         // (the default), every outgoing email keeps using PHP's native
         // mail() exactly as before — nothing here changes behaviour until
@@ -59,6 +72,21 @@ function nl_default_settings(): array
             'auth'       => true,
         ],
     ];
+}
+
+function nl_site_title(): string
+{
+    if (!isset($GLOBALS['_nl_site_title'])) {
+        $decoded = json_decode((string)@file_get_contents(dirname(__DIR__, 2) . '/config.json'), true);
+        $GLOBALS['_nl_site_title'] = is_array($decoded) ? trim((string)($decoded['site_title'] ?? '')) : '';
+    }
+    return $GLOBALS['_nl_site_title'];
+}
+
+function nl_reminder_days(): int
+{
+    $days = (int)(nl_load_settings()['reminder_days'] ?? 0);
+    return in_array($days, [3, 7, 14, 30], true) ? $days : 0;
 }
 
 function nl_clean_name(string $name): string
@@ -97,12 +125,11 @@ function nl_subscriber_name(?array $subscriber): string
 
 function nl_apply_placeholders(string $html, string $email, string $name): string
 {
-    $coreSettings = function_exists('loadConfig') ? loadConfig() : [];
-    $safeName     = htmlspecialchars($name);
+    $safeName = hsc($name);
 
     return str_replace(
         ['{name}', '{nom}', '{email}', '{site_name}'],
-        [$safeName, $safeName, htmlspecialchars($email), htmlspecialchars($coreSettings['site_title'] ?? '')],
+        [$safeName, $safeName, hsc($email), hsc(nl_site_title())],
         $html
     );
 }
@@ -216,10 +243,14 @@ function nl_load_smtp_password(): string
  */
 function nl_site_base_url(): string
 {
+    if (PHP_SAPI === 'cli') {
+        $stored = rtrim((string)(nl_load_settings()['site_url'] ?? ''), '/');
+        if ($stored !== '') return $stored . '/';
+    }
     $isHttps = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off')
              || (!empty($_SERVER['HTTP_X_FORWARDED_PROTO']) && $_SERVER['HTTP_X_FORWARDED_PROTO'] === 'https')
              || (!empty($_SERVER['HTTP_X_FORWARDED_SSL']) && $_SERVER['HTTP_X_FORWARDED_SSL'] === 'on');
-    $host = ($isHttps ? 'https' : 'http') . '://' . ($_SERVER['HTTP_HOST'] ?? 'localhost');
+    $host = ($isHttps ? 'https' : 'http') . '://' . nl_request_host();
 
     $cmsRootFilesystemPath = dirname(__DIR__, 2); // plugins/newsletter/ -> plugins/ -> CMS root
     $documentRoot          = rtrim(str_replace('\\', '/', $_SERVER['DOCUMENT_ROOT'] ?? ''), '/');
@@ -276,14 +307,14 @@ function nl_format_datetime(?string $datetime): string
 function nl_from_address(): array
 {
     $settings = nl_load_settings();
-    $host     = $_SERVER['HTTP_HOST'] ?? 'localhost';
+    $host     = nl_request_host();
+    $host     = preg_replace('/:\d+$/', '', $host);
 
     $email = $settings['from_email'] !== '' ? $settings['from_email'] : ('noreply@' . $host);
 
     $name = $settings['from_name'];
-    if ($name === '' && function_exists('loadConfig')) {
-        $coreSettings = loadConfig();
-        $name = $coreSettings['site_title'] ?? 'Newsletter';
+    if ($name === '') {
+        $name = nl_site_title();
     }
     if ($name === '') {
         $name = 'Newsletter';
@@ -341,4 +372,43 @@ function nl_articles_since(?string $sinceDate): array
     usort($matches, fn($a, $b) => strcmp($b['date'] ?? '', $a['date'] ?? ''));
 
     return array_values($matches);
+}
+
+function nl_route_request(): void
+{
+    if (PHP_SAPI === 'cli') return;
+
+    $uri = (string)($_SERVER['REQUEST_URI'] ?? '');
+    if (strpos($uri, '/newsletter/') === false) return;
+
+    $path     = rawurldecode((string)parse_url($uri, PHP_URL_PATH));
+    $basePath = (string)(parse_url(nl_site_base_url(), PHP_URL_PATH) ?: '/');
+    if (strpos($path, $basePath) !== 0) return;
+
+    $rel = trim(substr($path, strlen($basePath)), '/');
+    if (!preg_match('#^newsletter/(confirm|unsubscribe)/([A-Za-z0-9_-]{20,500})$#', $rel, $m)) return;
+
+    $_GET['token'] = $m[2];
+    while (ob_get_level() > 0) ob_end_clean();
+    require __DIR__ . '/newsletter-' . $m[1] . '.php';
+    exit;
+}
+
+function nl_request_host(): string
+{
+    if (function_exists('_sl_request_host')) {
+        $h = _sl_request_host();
+        return $h !== '' ? $h : 'localhost';
+    }
+    static $canonical = null;
+    if ($canonical === null) {
+        $canonical = '';
+        $path = dirname(__DIR__, 2) . '/config.json';
+        $cfg  = is_file($path) ? json_decode((string)file_get_contents($path), true) : null;
+        if (is_array($cfg)) $canonical = strtolower(trim((string)($cfg['canonical_host'] ?? '')));
+    }
+    $pattern = '/^(\\[[0-9a-f:]+\\]|[a-z0-9.\\-]+)(:\\d{1,5})?$/';
+    if ($canonical !== '' && preg_match($pattern, $canonical)) return $canonical;
+    $raw = strtolower((string)($_SERVER['HTTP_HOST'] ?? ''));
+    return preg_match($pattern, $raw) ? $raw : 'localhost';
 }

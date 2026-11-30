@@ -21,6 +21,9 @@ $msgMap = [
     'refused'   => bk_t('bk_refuse_success', 'Appointment refused. The client has been notified.', 'admin'),
     'cancelled' => bk_t('bk_cancel_success', 'Appointment cancelled. The client has been notified.', 'admin'),
     'deleted'   => '',
+    'created'   => bk_t('bk_create_success', 'Appointment created.', 'admin'),
+    'created_sent' => bk_t('bk_create_success_sent', 'Appointment created. Confirmation email sent to the client.', 'admin'),
+    'created_mail_failed' => bk_t('bk_create_success_mail_failed', 'Appointment created, but the confirmation email could not be sent.', 'admin'),
 ];
 
 $appointments = bk_load_all_appointments();
@@ -54,8 +57,10 @@ $statusLabels = [
 $returnUrl = bk_admin_page_url('requests', array_filter(['date' => $filterDate, 'status' => $filterStatus]));
 ?>
 <?php if ($msg !== '' && isset($msgMap[$msg]) && $msgMap[$msg] !== ''): ?>
-    <div class="message success"><?php echo hsc($msgMap[$msg]); ?></div>
+    <div class="message <?php echo $msg === 'created_mail_failed' ? 'error' : 'success'; ?>"><?php echo hsc($msgMap[$msg]); ?></div>
 <?php endif; ?>
+
+<p><a href="<?php echo hsc(bk_admin_page_url('add')); ?>" class="bk-btn bk-btn--primary"><?php echo hsc(bk_t('bk_action_new', 'New appointment', 'admin')); ?></a></p>
 
 <div class="bk-filters">
     <a href="<?php echo hsc(bk_admin_page_url('requests')); ?>" class="<?php echo $filterStatus === '' ? 'active' : ''; ?>">All</a>

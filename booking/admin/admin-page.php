@@ -83,7 +83,7 @@ function bk_core_admin_asset_url(string $relativePath): string
  */
 function booking_render_admin_page(string $view): array
 {
-    $validViews = ['calendar', 'requests', 'history', 'availability', 'emails', 'settings', 'smtp'];
+    $validViews = ['calendar', 'requests', 'history', 'availability', 'emails', 'settings', 'smtp', 'add'];
     if (!in_array($view, $validViews, true)) {
         $view = 'calendar';
     }
@@ -113,6 +113,9 @@ function booking_render_admin_page(string $view): array
     switch ($view) {
         case 'requests':
             require __DIR__ . '/templates/requests.php';
+            break;
+        case 'add':
+            require __DIR__ . '/templates/add.php';
             break;
         case 'history':
             require __DIR__ . '/templates/history.php';

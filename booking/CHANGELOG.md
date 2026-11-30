@@ -1,5 +1,11 @@
 # Booking Plugin — Changelog
 
+## [1.1.10] — 2026-11-30
+
+- **Manual appointments** — create an appointment yourself from the Requests tab, and choose whether the client receives a confirmation email.
+- **PHPMailer 7.2.0** — the bundled mail library is updated to its latest version.
+- **Canonical host in emails** — links and sender addresses in emails now use the canonical host from the site settings instead of the host the request was sent to.
+
 ## [1.1.9] — 2026-11-09
 
 - **Configurable form fields** — the Settings tab now lets you show or hide each client field (first name, last name, email, phone, notes), mark it required or optional, and customise its label and placeholder.

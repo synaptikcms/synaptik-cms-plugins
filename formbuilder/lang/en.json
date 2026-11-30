@@ -5,5 +5,6 @@
     "fb_select_placeholder": "Select…",
     "fb_error_generic": "An error occurred. Please try again.",
     "fb_error_validation": "Please fill in all required fields.",
-    "fb_error_rate": "Too many submissions. Please try again later."
+    "fb_error_rate": "Too many submissions. Please try again later.",
+    "fb_preview_notice": "Form preview — only visible to you while you are logged in to the admin."
 }

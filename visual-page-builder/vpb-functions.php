@@ -5,6 +5,7 @@ if (defined('VPB_FUNCTIONS_LOADED')) return;
 define('VPB_FUNCTIONS_LOADED', true);
 
 require_once __DIR__ . '/vpb-i18n.php';
+require_once __DIR__ . '/vpb-data.php';
 
 const VPB_MAX_BLOCKS = 80;
 const VPB_MAX_ITEMS  = 60;
@@ -54,7 +55,9 @@ function vpb_active_lang(): string
 
 function vpb_theme_dir(): string
 {
-    $theme = preg_replace('/[^a-zA-Z0-9_-]/', '', (string)(vpb_config()['active_theme'] ?? 'default'));
+    $active = function_exists('loadConfig') ? (string)(loadConfig()['active_theme'] ?? '') : '';
+    if ($active === '') $active = (string)(vpb_config()['active_theme'] ?? 'default');
+    $theme = preg_replace('/[^a-zA-Z0-9_-]/', '', $active);
     return vpb_root() . '/theme/' . $theme;
 }
 
@@ -98,16 +101,30 @@ function vpb_item_key(string $type, string $slug): string
 {
     if ($type === 'page') return vpb_valid_key($slug) ? $slug : '';
     $key = $type . '--' . $slug;
-    return in_array($type, ['article', 'project'], true) && vpb_valid_key($key) ? $key : '';
+    return $type !== '' && vpb_type_exists($type) && vpb_valid_key($key) ? $key : '';
+}
+
+function vpb_entry_key(string $type, array $entry): string
+{
+    $slug = (string)($entry['slug'] ?? '');
+    if ($type === 'page') return vpb_item_key($type, $slug);
+    $first = '';
+    foreach ([!empty($entry['custom_slug']) ? (string)$entry['custom_slug'] : '', $slug] as $candidate) {
+        $key = $candidate !== '' ? vpb_item_key($type, $candidate) : '';
+        if ($key === '') continue;
+        if (vpb_layout_exists($key)) return $key;
+        if ($first === '') $first = $key;
+    }
+    return $first;
 }
 
 function vpb_generic_render_filter($html, $item = null)
 {
     static $done = false;
     $type = (string)($GLOBALS['type'] ?? '');
-    $allowed = vpb_theme_has_manifest() ? ['article', 'project'] : ['page', 'article', 'project'];
-    if ($done || !empty($GLOBALS['_vpb_rendering']) || !is_array($item) || !in_array($type, $allowed, true)) return $html;
-    $key = vpb_item_key($type, (string)($item['slug'] ?? ''));
+    if ($done || !empty($GLOBALS['_vpb_rendering']) || !is_array($item) || $type === '' || !vpb_type_exists($type)) return $html;
+    if ($type === 'page' && vpb_theme_has_manifest()) return $html;
+    $key = vpb_entry_key($type, $item);
     if ($key === '') return $html;
     $out = vpb_render_layout($key, $item);
     if ($out === null) return $html;
@@ -320,6 +337,31 @@ function vpb_core_types(): array
         'shortcode' => ['group' => 'basic', 'fields' => [
             ['k' => 'code', 't' => 'shortcode'],
         ]],
+        'record' => ['group' => 'data', 'fields' => [
+            $anchor,
+            ['k' => 'record', 't' => 'select', 'o' => '@records'],
+            ['k' => 'display', 't' => 'select', 'o' => ['band' => 'Image and text', 'card' => 'Card']],
+            ['k' => 'show', 't' => 'select', 'o' => ['full' => 'Full content', 'summary' => 'Summary']],
+            ['k' => 'reverse', 't' => 'check'],
+            ['k' => 'showlink', 't' => 'check'],
+        ]],
+        'collection' => ['group' => 'data', 'fields' => [
+            $anchor,
+            ['k' => 'eyebrow', 't' => 'text'],
+            ['k' => 'title', 't' => 'text'],
+            ['k' => 'source', 't' => 'select', 'o' => '@content_types'],
+            ['k' => 'cat', 't' => 'select', 'o' => '@categories'],
+            ['k' => 'tag', 't' => 'select', 'o' => '@tags'],
+            ['k' => 'limit', 't' => 'select', 'o' => ['3' => '3', '4' => '4', '6' => '6', '8' => '8', '12' => '12', '24' => '24']],
+            ['k' => 'sort', 't' => 'select', 'o' => ['date_desc' => 'Newest first', 'date_asc' => 'Oldest first', 'title' => 'Title', 'manual' => 'Menu order']],
+            ['k' => 'display', 't' => 'select', 'o' => ['cards' => 'Cards', 'list' => 'List', 'bands' => 'Image and text rows', 'features' => 'Grid of boxes']],
+            ['k' => 'columns', 't' => 'select', 'o' => ['3' => '3', '2' => '2', '4' => '4']],
+            ['k' => 'more_label', 't' => 'text'],
+            ['k' => 'more_url', 't' => 'link'],
+        ]],
+        'layout_ref' => ['group' => 'data', 'fields' => [
+            ['k' => 'layoutkey', 't' => 'select', 'o' => '@layouts'],
+        ]],
         'divider' => ['group' => 'basic', 'fields' => []],
         'spacer'  => ['group' => 'basic', 'fields' => [
             ['k' => 'size', 't' => 'select', 'o' => ['s' => 'S', 'm' => 'M', 'l' => 'L']],
@@ -330,7 +372,7 @@ function vpb_core_types(): array
 function vpb_with_core_types(array $manifest): array
 {
     $allow = $manifest['core_blocks'] ?? true;
-    if ($allow === false) return $manifest;
+    if ($allow === false) return vpb_with_bind_fields($manifest);
     $dir = vpb_theme_dir() . '/builder/';
     foreach (vpb_core_types() as $name => $def) {
         if (isset($manifest['types'][$name])) {
@@ -343,10 +385,10 @@ function vpb_with_core_types(array $manifest): array
         if (is_array($allow) && !in_array($name, $allow, true)) continue;
         $def['bg']   = !empty($def['bg']) && !empty($manifest['bgs']) && is_file($dir . $name . '.php');
         $def['core'] = true;
-        if (empty($manifest['generic'])) $def['group'] = 'basic';
+        if (empty($manifest['generic']) && ($def['group'] ?? '') !== 'data') $def['group'] = 'basic';
         $manifest['types'][$name] = $def;
     }
-    return $manifest;
+    return vpb_with_bind_fields($manifest);
 }
 
 function vpb_anchor_attr(array $b): string
@@ -507,6 +549,9 @@ function vpb_new_id(): string
 function vpb_field_options(array $def, array $manifest): array
 {
     $options = $def['o'] ?? [];
+    if (vpb_is_dynamic_options($options)) {
+        return vpb_dynamic_options(substr($options, 1));
+    }
     if (is_string($options)) {
         $options = $manifest[$options] ?? [];
     }
@@ -596,8 +641,16 @@ function vpb_clean_field(array $def, $input, array $manifest)
     }
 
     if ($type === 'select') {
+        if (($def['o'] ?? '') === '@records') {
+            $value = vpb_clean_string($input, 170);
+            return vpb_record_ref_parse($value) !== null ? $value : '';
+        }
         $value = vpb_clean_string($input, 80);
         return array_key_exists($value, vpb_field_options($def, $manifest)) ? $value : '';
+    }
+
+    if ($type === 'bindmap') {
+        return vpb_clean_bindmap($input);
     }
 
     if ($type === 'check') {
@@ -776,6 +829,10 @@ function vpb_style_parts(array $st, bool $sub): array
     if (isset($st['width'])) {
         $cls[] = 'vpb-w';
         $css[] = '--vpb-w:' . ['narrow' => '720px', 'wide' => '1320px', 'full' => '100%'][$st['width']];
+        if ($st['width'] !== 'narrow') {
+            $cls[] = 'vpb-wb';
+            $css[] = '--vpb-bo:' . ($st['width'] === 'full' ? '100vw' : '1320px');
+        }
     }
     return ['class' => $css ? trim('vpb-st ' . implode(' ', $cls)) : '', 'style' => implode(';', $css)];
 }
@@ -799,9 +856,9 @@ function vpb_default_style_presets(): array
 function vpb_attrs(array $b, string $class = ''): string
 {
     $classes = trim($class . ' ' . ($b['_class'] ?? ''));
-    $out = $classes !== '' ? 'class="' . htmlspecialchars($classes, ENT_QUOTES, 'UTF-8') . '"' : '';
-    if (($b['_style'] ?? '') !== '') $out .= ' style="' . htmlspecialchars($b['_style'], ENT_QUOTES, 'UTF-8') . '"';
-    if (($b['_path'] ?? '') !== '') $out .= ' data-vpb-path="' . htmlspecialchars($b['_path'], ENT_QUOTES, 'UTF-8') . '"';
+    $out = $classes !== '' ? 'class="' . hsc($classes, ENT_QUOTES, 'UTF-8') . '"' : '';
+    if (($b['_style'] ?? '') !== '') $out .= ' style="' . hsc($b['_style'], ENT_QUOTES, 'UTF-8') . '"';
+    if (($b['_path'] ?? '') !== '') $out .= ' data-vpb-path="' . hsc($b['_path'], ENT_QUOTES, 'UTF-8') . '"';
     return trim($out);
 }
 
@@ -895,7 +952,9 @@ function vpb_render_block(array $block, array $manifest, string $lang, int $inde
     $def  = $manifest['types'][$type] ?? null;
     $file = vpb_block_file($type);
     if ($def === null || $file === '') return '';
-    $b = vpb_resolve_fields($def['fields'] ?? [], is_array($block['v'] ?? null) ? $block['v'] : [], $lang, (string)$index);
+    $values = is_array($block['v'] ?? null) ? $block['v'] : [];
+    $b = vpb_resolve_fields($def['fields'] ?? [], $values, $lang, (string)$index);
+    if (!empty($values['bind'])) $b = vpb_bind_apply($def['fields'] ?? [], $b, $values);
     $parts = vpb_style_parts(is_array($block['st'] ?? null) ? $block['st'] : [], false);
     $b['_id']    = (string)($block['id'] ?? '');
     $b['_bg']    = (string)($block['bg'] ?? '');
@@ -1005,11 +1064,11 @@ function vpb_targets(array $manifest): array
         $path = trim((string)($entry['custom_slug'] ?? ''), '/');
         $targets[$slug] = ['label' => (string)($entry['title'] ?? $slug), 'path' => $path !== '' ? $path : $slug, 'page' => true, 'type' => 'page'];
     }
-    foreach (['article', 'project'] as $contentType) {
-        $rows = json_decode((string)@file_get_contents(vpb_root() . '/data/' . $contentType . 's/_index.json'), true);
-        foreach (is_array($rows) ? $rows : [] as $entry) {
+    foreach (vpb_type_slugs() as $contentType) {
+        if ($contentType === 'page') continue;
+        foreach (vpb_index_rows($contentType) as $entry) {
             $itemSlug = (string)($entry['slug'] ?? '');
-            $key      = vpb_item_key($contentType, $itemSlug);
+            $key      = vpb_entry_key($contentType, $entry);
             if ($key === '' || isset($targets[$key])) continue;
             $targets[$key] = [
                 'label'    => (string)($entry['title'] ?? $itemSlug),
@@ -1026,6 +1085,7 @@ function vpb_targets(array $manifest): array
 function vpb_render_layout(string $key, ?array $item = null): ?string
 {
     $GLOBALS['_vpb_item'] = $item;
+    $GLOBALS['_vpb_current_key'] = $key;
     $layout   = vpb_preview_layout($key) ?? vpb_load_layout($key);
     $manifest = $layout !== null ? vpb_manifest() : null;
     if ($layout === null || $manifest === null) return null;

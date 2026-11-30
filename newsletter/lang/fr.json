@@ -39,5 +39,10 @@
     "newsletter_smtp_test_error_generic": "Vérifiez si la fonction de messagerie de votre hébergeur est configurée, ou activez le SMTP ci-dessus.",
     "newsletter_name_label": "Nom et prénom",
     "newsletter_name_placeholder": "Nom et prénom",
-    "newsletter_error_name": "Veuillez saisir votre nom."
+    "newsletter_error_name": "Veuillez saisir votre nom.",
+    "newsletter_reminder_subject": "Rappel : merci de confirmer votre inscription",
+    "newsletter_reminder_body_intro": "Vous vous êtes inscrit(e) à notre newsletter mais n'avez pas encore confirmé votre email. Confirmez-le pour commencer à la recevoir.",
+    "newsletter_confirm_title": "Confirmez votre inscription",
+    "newsletter_confirm_message_default": "Dernière étape : confirmez votre adresse email pour recevoir notre newsletter.",
+    "newsletter_confirm_button": "Confirmer mon inscription"
 }

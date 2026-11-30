@@ -102,7 +102,7 @@ function newsletter_render_admin_page(string $view): array
     // Reuses the core admin's own .tabs/.tab components (admin-components.css)
     // instead of a plugin-specific style, so this looks identical to the
     // tabs used elsewhere in the admin. Mirrors the Booking plugin.
-    $navPending = nl_count_by_status()['pending'];
+    $navConfirmed = nl_count_by_status()['confirmed'];
     ?>
     <div class="tabs nl-subnav">
         <?php foreach ([
@@ -116,7 +116,7 @@ function newsletter_render_admin_page(string $view): array
         ] as $navView => $navLabel): ?>
         <a href="<?php echo htmlspecialchars(nl_admin_page_url(['view' => $navView])); ?>" class="tab <?php echo $view === $navView ? 'active' : ''; ?>">
             <?php echo htmlspecialchars($navLabel); ?>
-            <?php if ($navView === 'subscribers' && $navPending > 0): ?><span class="nl-tab-badge"><?php echo (int)$navPending; ?></span><?php endif; ?>
+            <?php if ($navView === 'subscribers' && $navConfirmed > 0): ?><span class="nl-tab-badge"><?php echo (int)$navConfirmed; ?></span><?php endif; ?>
         </a>
         <?php endforeach; ?>
     </div>

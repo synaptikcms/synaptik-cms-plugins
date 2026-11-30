@@ -89,7 +89,7 @@ function cm_a_url(array $overrides, string $filter, string $search, int $page): 
     <input type="hidden" name="slug" value="comments">
     <input type="hidden" name="view" value="dashboard">
     <input type="hidden" name="status" value="<?php echo hsc($filter); ?>">
-    <input type="search" name="q" id="cm-a-search-input" value="<?php echo hsc($search); ?>" placeholder="<?php echo hsc(cm_t('cm_search_placeholder', 'Search by author, email, content, or slug…', 'admin')); ?>">
+    <div class="search-field"><?php echo admin_icon('search', '', 16, 'admin-icon search-field-icon'); ?><input type="search" name="q" id="cm-a-search-input" value="<?php echo hsc($search); ?>" placeholder="<?php echo hsc(cm_t('cm_search_placeholder', 'Search by author, email, content, or slug…', 'admin')); ?>"></div>
     <button type="submit" class="cm-a-btn cm-a-btn--outline"><?php echo hsc(cm_t('cm_search', 'Search', 'admin')); ?></button>
     <?php if ($search !== ''): ?>
     <a href="<?php echo hsc(cm_admin_page_url(['status' => $filter])); ?>" class="cm-a-btn cm-a-btn--outline"><?php echo hsc(cm_t('cm_clear_search', 'Clear', 'admin')); ?></a>

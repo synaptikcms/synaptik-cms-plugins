@@ -38,7 +38,29 @@ $msg      = $_GET['msg'] ?? '';
         </div>
     </section>
 
+    <section class="fb-settings-section">
+        <h2><?php echo hsc(fb_t('fb_settings_appearance_title', 'Form appearance', 'admin')); ?></h2>
+        <p class="fb-field-help"><?php echo hsc(fb_t('fb_settings_appearance_help', 'Applies to every form on the site. Left on the theme default, the button and the highlight follow your active theme\'s own colors wherever it defines them.', 'admin')); ?></p>
+
+        <div class="fb-field">
+            <label for="fb-button-color"><?php echo hsc(fb_t('fb_settings_button_color', 'Submit button color', 'admin')); ?></label>
+            <div class="fb-color-row fb-field--checkbox">
+                <input type="color" id="fb-button-color" name="button_color" value="<?php echo hsc(fb_button_color() ?: '#2563eb'); ?>">
+                <label><input type="checkbox" id="fb-button-color-default" name="button_color_default"<?php echo fb_button_color() === '' ? ' checked' : ''; ?>> <?php echo hsc(fb_t('fb_settings_button_color_default', "Use the theme's default button color", 'admin')); ?></label>
+            </div>
+        </div>
+
+        <div class="fb-field">
+            <label for="fb-highlight-color"><?php echo hsc(fb_t('fb_settings_highlight_color', 'Highlight color (focus, checkboxes)', 'admin')); ?></label>
+            <div class="fb-color-row fb-field--checkbox">
+                <input type="color" id="fb-highlight-color" name="highlight_color" value="<?php echo hsc(fb_highlight_color() ?: '#2563eb'); ?>">
+                <label><input type="checkbox" id="fb-highlight-color-default" name="highlight_color_default"<?php echo fb_highlight_color() === '' ? ' checked' : ''; ?>> <?php echo hsc(fb_t('fb_settings_highlight_color_default', "Use the theme's default highlight color", 'admin')); ?></label>
+            </div>
+        </div>
+    </section>
+
     <div class="fb-form-actions">
         <button type="submit" class="fb-btn fb-btn--primary"><?php echo hsc(fb_t('fb_settings_save', 'Save settings', 'admin')); ?></button>
     </div>
 </form>
+<script src="<?php echo hsc(fb_plugin_base_url() . 'assets/js/settings.js'); ?>?v=<?php echo (int)@filemtime(dirname(__DIR__, 2) . '/assets/js/settings.js'); ?>"></script>

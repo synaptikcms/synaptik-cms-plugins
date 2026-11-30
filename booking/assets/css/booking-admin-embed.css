@@ -100,6 +100,7 @@
 .bk-settings-form label { display: block; margin-bottom: 0.3rem; font-size: 0.85rem; font-weight: 600; color: var(--bk-a-text); }
 .bk-settings-form input[type="text"], .bk-settings-form input[type="email"], .bk-settings-form input[type="url"], .bk-settings-form input[type="number"], .bk-settings-form input[type="date"], .bk-settings-form input[type="time"], .bk-settings-form textarea { padding: 0.5rem 0.65rem; border: 1px solid var(--bk-a-border); border-radius: 6px; font-size: 0.9rem; width: 100%; color: var(--bk-a-text); background: var(--bk-a-field); font-family: inherit; }
 .bk-settings-form textarea { resize: vertical; }
+.bk-settings-form select { padding: 0.5rem 2.2rem 0.5rem 0.65rem; border: 1px solid var(--bk-a-border); border-radius: 6px; font-size: 0.9rem; width: 100%; color: var(--bk-a-text); background-color: var(--bk-a-field); font-family: inherit; }
 .bk-settings-form .bk-field--checkbox { max-width: none; }
 .bk-settings-form .bk-field--checkbox label { display: flex; align-items: center; gap: 0.5rem; font-weight: 500; cursor: pointer; margin-bottom: 0; }
 .bk-settings-form .bk-field--checkbox input { width: auto; }

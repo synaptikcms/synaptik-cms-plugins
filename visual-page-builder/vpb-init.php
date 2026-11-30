@@ -10,6 +10,7 @@ require_once __DIR__ . '/admin/admin-page.php';
 require_once __DIR__ . '/vpb-shortcuts.php';
 
 if (function_exists('pl_add_filter')) {
+    pl_add_filter('render_content_html', 'vpb_unwrap_raw_html');
     pl_add_filter('render_content_html', 'vpb_generic_render_filter');
 }
 

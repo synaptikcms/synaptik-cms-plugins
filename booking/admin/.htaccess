@@ -3,7 +3,7 @@
 # save) and index.php (legacy redirect stub for old bookmarks).
 # admin-page.php and bootstrap.php are only ever include()'d.
 
-<FilesMatch "^(?!(actions|index)\.php$)">
+<FilesMatch "^(?!(actions|index)\.php$).*\.php$">
     <IfModule mod_authz_core.c>
         Require all denied
     </IfModule>

@@ -5,11 +5,10 @@ if (!defined('INCLUDED')) {
 }
 /**
  * Admin — Form editor view.
- * Name, recipient email override, success message, and a dynamic list of
- * fields (label, key, type, required, dropdown options). Field rows are
- * added/removed/reordered client-side by formbuilder-editor.js; this
- * template only renders the initial state from the loaded form (or a
- * single empty row for a new form).
+ * Name, recipient email override, success message, and the visual field
+ * builder. The builder runs client-side (formbuilder-editor.js) from the
+ * JSON data islands at the bottom of this template and submits its state
+ * as a single "schema" JSON field.
  */
 
 $editId = trim($_GET['id'] ?? '');
@@ -28,7 +27,7 @@ $form = $form ?? [
     'recipient_email' => '',
     'success_message' => '',
     'notify_by_email' => true,
-    'fields'          => [fb_default_field()],
+    'fields'          => [],
 ];
 
 $csrf = fb_generate_csrf();
@@ -43,6 +42,12 @@ $csrf = fb_generate_csrf();
         <div class="fb-field">
             <label for="fb-name"><?php echo hsc(fb_t('fb_form_name', 'Form name', 'admin')); ?></label>
             <input type="text" id="fb-name" name="name" value="<?php echo hsc($form['name']); ?>" required>
+        </div>
+
+        <div class="fb-field">
+            <label for="fb-shortcode-id"><?php echo hsc(fb_t('fb_shortcode_id', 'Shortcode identifier', 'admin')); ?></label>
+            <input type="text" id="fb-shortcode-id" name="shortcode_id" value="<?php echo hsc($form['id']); ?>" maxlength="64" pattern="[a-z0-9\-]*" placeholder="<?php echo hsc(fb_t('fb_shortcode_id_placeholder', 'Generated from the form name when left empty', 'admin')); ?>" data-fb-shortcode-id data-taken="<?php echo hsc(json_encode(array_values(array_diff(array_keys(fb_load_form_index()), [$form['id']])))); ?>" data-taken-message="<?php echo hsc(fb_t('fb_shortcode_id_taken', 'This identifier is already used by another form.', 'admin')); ?>">
+            <p class="fb-field-help"><?php echo hsc(fb_t('fb_shortcode_id_help', 'Used in the shortcode [form id="identifier"]. Lowercase letters, numbers and hyphens. Changing it keeps the submissions but breaks the shortcode wherever you already pasted it: update those pages.', 'admin')); ?></p>
         </div>
 
         <div class="fb-field fb-field--checkbox">
@@ -66,44 +71,23 @@ $csrf = fb_generate_csrf();
         </div>
     </section>
 
+    <input type="hidden" name="schema" id="fb-schema-input">
+
     <section class="fb-settings-section">
         <h2><?php echo hsc(fb_t('fb_fields_title', 'Fields', 'admin')); ?></h2>
-
-        <div class="fb-fields-header">
-            <span></span>
-            <span><?php echo hsc(fb_t('fb_field_label', 'Label', 'admin')); ?></span>
-            <span><?php echo hsc(fb_t('fb_field_key', 'Key', 'admin')); ?></span>
-            <span><?php echo hsc(fb_t('fb_field_type', 'Type', 'admin')); ?></span>
-            <span><?php echo hsc(fb_t('fb_field_width', 'Width', 'admin')); ?></span>
-            <span><?php echo hsc(fb_t('fb_field_required', 'Required', 'admin')); ?></span>
-            <span></span>
-        </div>
-
-        <div id="fb-fields-list">
-            <?php foreach ($form['fields'] as $i => $field): ?>
-            <?php include __DIR__ . '/partials/field-row.php'; ?>
-            <?php endforeach; ?>
-        </div>
-
-        <button type="button" id="fb-add-field" class="fb-btn"><?php echo hsc(fb_t('fb_add_field', 'Add field', 'admin')); ?></button>
+        <p class="fb-field-help"><?php echo hsc(fb_t('fb_builder_hint', 'Click a field to edit it. Drag fields to reorder them, and pick a width to place several fields on the same line.', 'admin')); ?></p>
+        <div id="fb-builder" class="fbb-wrap"></div>
+        <button type="button" class="fb-btn" id="fb-add-section"><?php echo hsc(fb_t('fb_add_section', 'Add a section', 'admin')); ?></button>
     </section>
 
     <div class="fb-form-actions">
         <button type="submit" class="fb-btn fb-btn--primary"><?php echo hsc(fb_t('fb_save_form', 'Save form', 'admin')); ?></button>
         <a href="<?php echo hsc(fb_admin_page_url('forms')); ?>" class="fb-btn"><?php echo hsc(fb_t('fb_cancel', 'Cancel', 'admin')); ?></a>
+        <?php if (!$isNew): ?>
+        <a href="<?php echo hsc(fb_preview_url($form['id'])); ?>" class="fb-btn" target="_blank" rel="noopener" title="<?php echo hsc(fb_t('fb_preview_help', 'Opens your site with the saved version of this form. Save first to preview your latest changes.', 'admin')); ?>"><?php echo hsc(fb_t('fb_action_preview', 'Preview on the site', 'admin')); ?></a>
+        <?php endif; ?>
     </div>
 </form>
 
-<!-- Row template used by formbuilder-editor.js to append a new field row
-     client-side, identical markup to partials/field-row.php with an
-     empty/default field so both stay visually in sync. -->
-<template id="fb-field-row-template">
-    <?php $i = '__INDEX__'; $field = fb_default_field(); ?>
-    <?php include __DIR__ . '/partials/field-row.php'; ?>
-</template>
-
-<script type="application/json" data-window-var="FB_EDITOR_STRINGS"><?php echo json_encode([
-    'optionsPlaceholder' => fb_t('fb_options_placeholder', 'One option per line', 'admin'),
-    'remove'             => fb_t('fb_remove_field', 'Remove', 'admin'),
-]); ?></script>
-<script src="assets/js/admin-boot.js"></script>
+<script type="application/json" id="fb-schema-data"><?php echo json_encode(['sections' => fb_sections_from_fields($form['fields'])], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT); ?></script>
+<script type="application/json" id="fb-schema-i18n"><?php echo json_encode(fb_builder_i18n(), JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT); ?></script>

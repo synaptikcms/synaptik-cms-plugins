@@ -2,9 +2,9 @@
 
 Visual page builder for Synaptik CMS. Create pages from scratch ("+ New page" with starter layouts), then click any section or sub-block in a live preview to edit its content and style: background, text and heading colours, spacing, corners, width, alignment. Texts are edited per language.
 
-The plugin works with any theme. Without any setup, it offers 24 ready-made blocks and replaces the content of any page you build, whatever the theme's template looks like (the theme still shows its own title, header and footer around it).
+The plugin works with any theme. Without any setup, it offers 27 ready-made blocks and replaces the content of any page you build, whatever the theme's template looks like (the theme still shows its own title, header and footer around it).
 
-The builder also works on articles and projects: the list has a Pages / Articles / Projects switch, and a layout built for an article or project replaces its text body (the theme still shows the title, date, image and categories). Layouts of articles and projects are stored under the key `article--slug` / `project--slug`, so they never collide with a page of the same slug. Changing an article's slug detaches its layout.
+The builder also works on articles, projects and custom content types: the list has one tab per content type, and a layout built for an article or project replaces its text body (the theme still shows the title, date, image and categories). Layouts of articles, projects and custom types are stored under the key `type--slug` (for example `article--slug`), so they never collide with a page of the same slug. Changing an article's slug detaches its layout.
 
 A theme can go further by opting in with a manifest and render files, to offer its own blocks, backgrounds and starter layouts (see "How a theme opts in" below).
 
@@ -39,7 +39,19 @@ Set `'page_template' => 'sections'` in the manifest and add `page-templates/sect
 
 ## Basic blocks
 
-The plugin ships 24 theme-independent blocks. Basic blocks: `text`, `columns`, `image`, `video`, `quote`, `buttons`, `shortcode`, `divider`, `spacer`. Ready-made sections, each in its own group: `intro` (Hero); `media_text`, `accordion`, `notice`, `data_table` (Content); `features`, `stats`, `process`, `testimonial`, `team` (Cards); `pricing_table`, `cta_box` (Conversion); `gallery`, `logos`, `map` (Media). With a theme manifest, they all appear in the "Basic blocks" group. A theme overrides one by declaring the same key in its manifest, or by adding `builder/<type>.php`. Set `'core_blocks' => false` to hide them all, or a list of keys to keep only some.
+The plugin ships 27 theme-independent blocks. Basic blocks: `text`, `columns`, `image`, `video`, `quote`, `buttons`, `shortcode`, `divider`, `spacer`. Ready-made sections, each in its own group: `intro` (Hero); `media_text`, `accordion`, `notice`, `data_table` (Content); `features`, `stats`, `process`, `testimonial`, `team` (Cards); `pricing_table`, `cta_box` (Conversion); `gallery`, `logos`, `map` (Media). With a theme manifest, they all appear in the "Basic blocks" group. A theme overrides one by declaring the same key in its manifest, or by adding `builder/<type>.php`. Set `'core_blocks' => false` to hide them all, or a list of keys to keep only some.
+
+## Data blocks
+
+Three blocks in the "Data" group read the site's own content instead of holding text:
+
+- `collection` (Content list): lists the items of any content type, custom ones included, filtered by category (sub-categories included) and tag, with a number of items, an order (newest, oldest, title, menu order) and a display (cards using the theme's card, list, image and text rows, grid of boxes). Drafts and scheduled items are never listed, and the page the block is on is skipped.
+- `record` (Content record): shows one existing item as a section (image and text, or card), with its full content or its summary and an optional link. Edit the item once and every page that shows it is updated.
+- `layout_ref` (Reusable layout): shows the sections of another layout (for example a draft page used as a shared call to action). A layout never includes itself, and nesting stops after three levels.
+
+Every block that has text, image or link fields also gets two extra fields at the bottom: "Fill empty fields from a record" and a field mapping. Fields left empty are filled from the chosen record by name (`title`, `eyebrow` from the category, `body` from the content, `lead` or `text` from the summary, `src` from the featured image, `alt`, `url` and `cta1_url` from the item address, a button label "Read more" when a link was filled) and from a custom field with the same key; text typed in the block always wins. The mapping, written `field=source; field=source`, picks another source for a field: `title`, `content`, `summary`, `image`, `image_alt`, `category`, `date`, `url`, `readmore` or `custom:key`. A block of a theme gets the same two fields; set `'no_bind' => true` on its type to leave them out.
+
+The record list in the editor holds up to 1000 items. Everything is read when the page is displayed, so the page cache is refreshed by the same content signature as the rest of the site.
 
 ## Editor features
 

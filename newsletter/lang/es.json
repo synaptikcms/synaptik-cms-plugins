@@ -36,5 +36,10 @@
     "newsletter_back_to_site": "Volver al sitio",
     "newsletter_name_label": "Nombre y apellidos",
     "newsletter_name_placeholder": "Nombre y apellidos",
-    "newsletter_error_name": "Introduzca su nombre."
+    "newsletter_error_name": "Introduzca su nombre.",
+    "newsletter_reminder_subject": "Recordatorio: confirma tu suscripción",
+    "newsletter_reminder_body_intro": "Te suscribiste a nuestro boletín pero aún no has confirmado tu correo. Confírmalo para empezar a recibirlo.",
+    "newsletter_confirm_title": "Confirma tu suscripción",
+    "newsletter_confirm_message_default": "Un último paso: confirma tu correo para empezar a recibir nuestro boletín.",
+    "newsletter_confirm_button": "Confirmar mi suscripción"
 }

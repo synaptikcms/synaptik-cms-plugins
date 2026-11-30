@@ -1,5 +1,17 @@
 # Form Builder Plugin — Changelog
 
+## [1.0.6] — 2026-11-30
+
+- **Visual form editor and URL field** — build forms with sections, notes, dividers, help text and six field widths in a drag-and-drop editor, plus a new URL field type that only accepts http and https addresses.
+
+- **Editable shortcode and site preview** — the form shortcode identifier can now be changed by hand (submissions follow the form), and a Preview button shows the saved form inside your site's theme, for the logged-in admin only.
+
+- **Canonical host in emails** — links and sender addresses in emails now use the canonical host from the site settings instead of the host the request was sent to.
+
+- **Custom form colors** — the submit button and highlight color can be set per site in the plugin's settings, or left to follow the active theme's own colors automatically.
+
+- **SMTP sending** — a new SMTP tab sends notification emails through your own mail server, with a Brevo preset, a test email and a button to import the server, sender and password from the Newsletter, Booking or Purchase plugin.
+
 ## [1.0.5] — 2026-09-28
 
 - **Fixed llms.txt/llms-full.txt asset leak** — the front-end `[form id="..."]` resolution hook ran on every non-admin, non-plugin request, including the plain-text `llms.txt`/`llms-full.txt` export. A page whose raw content contained the literal shortcode marker could have the form's `<link>`/`<script>` assets spliced into that text/plain response. The hook now skips `llms.txt`/`llms-full.txt` requests outright and never injects assets into a buffer that has no `</head>`.

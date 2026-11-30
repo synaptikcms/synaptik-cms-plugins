@@ -104,3 +104,23 @@
 .nl-dash-kpi-label { font-size: .78rem; font-weight: 500; color: var(--nl-a-text-muted); margin-top: .3rem; }
 .nl-shortcode { display: inline-block; padding: 0.4rem 0.7rem; border: 1px solid var(--nl-a-border); border-radius: 6px; background: var(--nl-a-field); color: var(--nl-a-text); font-size: 0.9rem; user-select: all; }
 .nl-field input[type="color"] { width: 3rem; height: 2.2rem; padding: 0.1rem; border: 1px solid var(--nl-a-border); border-radius: 6px; background: var(--nl-a-field); cursor: pointer; }
+
+.nl-settings-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1.5rem; align-items: start; }
+.nl-settings-grid .nl-panel { margin-bottom: 0; min-width: 0; }
+.nl-settings-grid .nl-shortcode { display: block; overflow-wrap: anywhere; }
+@media (max-width: 900px) { .nl-settings-grid { grid-template-columns: 1fr; } }
+.nl-settings .nl-panel { margin-bottom: 1.25rem; }
+.nl-cols { display: grid; gap: 1.25rem; }
+.nl-cols--3 { grid-template-columns: repeat(3, minmax(0, 1fr)); margin-top: 1.25rem; }
+.nl-cols--2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.nl-cols--top { align-items: start; }
+.nl-cols .nl-field input[type="text"], .nl-cols .nl-field input[type="email"], .nl-cols .nl-field select { max-width: 100%; }
+.nl-stack { display: grid; gap: 1.25rem; min-width: 0; }
+.nl-stack .nl-panel { margin-bottom: 0; }
+.nl-field--last { margin-bottom: 0; }
+.nl-color-row { display: flex; align-items: center; gap: 0.75rem; flex-wrap: wrap; }
+.nl-details { margin-top: 0.5rem; }
+.nl-details summary { cursor: pointer; font-weight: 600; font-size: 0.9rem; margin-bottom: 0.75rem; }
+.nl-details .nl-shortcode { display: block; overflow-wrap: anywhere; margin-bottom: 0.75rem; }
+@media (max-width: 900px) { .nl-cols--3, .nl-cols--2 { grid-template-columns: 1fr; } }
+

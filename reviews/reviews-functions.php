@@ -72,7 +72,7 @@ function rv_site_base_url(): string
     $isHttps = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off')
              || (!empty($_SERVER['HTTP_X_FORWARDED_PROTO']) && $_SERVER['HTTP_X_FORWARDED_PROTO'] === 'https')
              || (!empty($_SERVER['HTTP_X_FORWARDED_SSL']) && $_SERVER['HTTP_X_FORWARDED_SSL'] === 'on');
-    $host = ($isHttps ? 'https' : 'http') . '://' . ($_SERVER['HTTP_HOST'] ?? 'localhost');
+    $host = ($isHttps ? 'https' : 'http') . '://' . rv_request_host();
 
     $cmsRootFilesystemPath = dirname(__DIR__, 2); // plugins/reviews/ -> plugins/ -> CMS root
     $documentRoot          = rtrim(str_replace('\\', '/', $_SERVER['DOCUMENT_ROOT'] ?? ''), '/');
@@ -160,4 +160,23 @@ function rv_avatar_url(string $filename): string
 {
     if ($filename === '') return '';
     return rv_plugin_base_url() . 'assets/uploads/' . rawurlencode($filename);
+}
+
+function rv_request_host(): string
+{
+    if (function_exists('_sl_request_host')) {
+        $h = _sl_request_host();
+        return $h !== '' ? $h : 'localhost';
+    }
+    static $canonical = null;
+    if ($canonical === null) {
+        $canonical = '';
+        $path = dirname(__DIR__, 2) . '/config.json';
+        $cfg  = is_file($path) ? json_decode((string)file_get_contents($path), true) : null;
+        if (is_array($cfg)) $canonical = strtolower(trim((string)($cfg['canonical_host'] ?? '')));
+    }
+    $pattern = '/^(\\[[0-9a-f:]+\\]|[a-z0-9.\\-]+)(:\\d{1,5})?$/';
+    if ($canonical !== '' && preg_match($pattern, $canonical)) return $canonical;
+    $raw = strtolower((string)($_SERVER['HTTP_HOST'] ?? ''));
+    return preg_match($pattern, $raw) ? $raw : 'localhost';
 }

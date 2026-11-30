@@ -1,5 +1,9 @@
 # Comments Plugin — Changelog
 
+## [1.0.3] — 2026-11-30
+
+- **Canonical host in emails** — links and sender addresses in emails now use the canonical host from the site settings instead of the host the request was sent to.
+
 ## [1.0.2] — 2026-08-23
 
 - **Admin panel security policy compliance** — inline scripts and click handlers (shortcode copy, bulk actions, per-row approve/reject/delete) replaced with external JS, so the plugin keeps working under the admin panel's stricter script-loading policy.

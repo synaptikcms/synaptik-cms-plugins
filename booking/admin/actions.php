@@ -74,6 +74,77 @@ switch ($action) {
         }
         bk_safe_redirect('requests', ['msg' => 'confirmed']);
 
+    case 'create_appointment':
+        $form = [
+            'type'       => trim($_POST['type'] ?? ''),
+            'date'       => trim($_POST['date'] ?? ''),
+            'start_time' => trim($_POST['start_time'] ?? ''),
+            'first_name' => mb_substr(trim(strip_tags($_POST['first_name'] ?? '')), 0, 100),
+            'last_name'  => mb_substr(trim(strip_tags($_POST['last_name'] ?? '')), 0, 100),
+            'email'      => mb_substr(trim(strip_tags($_POST['email'] ?? '')), 0, 254),
+            'phone'      => mb_substr(trim(strip_tags($_POST['phone'] ?? '')), 0, 30),
+            'notes'      => mb_substr(trim(strip_tags($_POST['notes'] ?? '')), 0, 2000),
+            'send_email' => !empty($_POST['send_email']),
+        ];
+        $_SESSION['bk_add_form'] = $form;
+
+        $type = bk_get_appointment_type($form['type']);
+        $validDate = preg_match('/^\d{4}-\d{2}-\d{2}$/', $form['date']) && strtotime($form['date']) !== false;
+        $validTime = preg_match('/^\d{2}:\d{2}$/', $form['start_time']) && strtotime($form['start_time']) !== false;
+        $validName = $form['first_name'] !== '' || $form['last_name'] !== '';
+        $validEmail = $form['email'] === '' || filter_var($form['email'], FILTER_VALIDATE_EMAIL);
+
+        if ($type === null || !$validDate || !$validTime || !$validName || !$validEmail) {
+            bk_safe_redirect('add', ['msg' => 'invalid']);
+        }
+
+        $endTime = bk_compute_end_time($form['date'], $form['start_time'], $form['type']);
+        if ($endTime === null) {
+            bk_safe_redirect('add', ['msg' => 'invalid']);
+        }
+
+        $appointment = [
+            'id'                 => bk_generate_id(),
+            'type'               => $form['type'],
+            'date'               => $form['date'],
+            'start_time'         => $form['start_time'],
+            'end_time'           => $endTime,
+            'first_name'         => $form['first_name'],
+            'last_name'          => $form['last_name'],
+            'email'              => $form['email'],
+            'phone'              => $form['phone'],
+            'notes'              => $form['notes'],
+            'callback_requested' => false,
+            'callback_date'      => '',
+            'callback_time'      => '',
+            'status'             => 'confirmed',
+            'source'             => 'admin',
+            'created_at'         => date('Y-m-d H:i:s'),
+            'ip'                 => '',
+        ];
+
+        $saved = bk_with_booking_lock(function () use ($appointment) {
+            if (bk_find_overlapping_appointment($appointment['date'], $appointment['start_time'], $appointment['end_time']) !== null) {
+                return 'overlap';
+            }
+            return bk_save_appointment($appointment);
+        });
+
+        if ($saved === 'overlap') {
+            bk_safe_redirect('add', ['msg' => 'overlap']);
+        }
+        if ($saved === null) {
+            bk_safe_redirect('add', ['msg' => 'error']);
+        }
+
+        unset($_SESSION['bk_add_form']);
+
+        if ($form['send_email'] && $form['email'] !== '') {
+            $sent = bk_notify_client_confirmed($appointment);
+            bk_safe_redirect('requests', ['msg' => $sent ? 'created_sent' : 'created_mail_failed']);
+        }
+        bk_safe_redirect('requests', ['msg' => 'created']);
+
     case 'refuse_appointment':
         $id = trim($_POST['id'] ?? '');
         $appointment = bk_load_appointment($id);

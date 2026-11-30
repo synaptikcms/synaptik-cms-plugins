@@ -1,5 +1,9 @@
 # Reviews Plugin — Changelog
 
+## [1.0.6] — 2026-11-30
+
+- **Canonical host in emails** — links and sender addresses in emails now use the canonical host from the site settings instead of the host the request was sent to.
+
 ## [1.0.5] — 2026-11-10
 
 - **Avatar upload folder hardened** — files in the uploads folder can no longer be executed or served as PHP, HTML or SVG, closing a stored XSS and code-execution route if a malicious file ever landed there.

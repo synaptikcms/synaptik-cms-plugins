@@ -95,6 +95,9 @@ if ($existing !== null && $existing[1]['status'] === 'confirmed') {
 
 $subscriberId = nl_create_or_reuse_pending($email, $name);
 $mailSent = nl_send_confirmation_email($subscriberId, $email);
+if ($mailSent && $existing !== null) {
+    nl_mark_pending_mail_sent($subscriberId, 'signup');
+}
 
 // mail() failures are silent by design (PHP gives no error detail) — log
 // enough to diagnose a misconfigured local mail transport (e.g. MAMP with

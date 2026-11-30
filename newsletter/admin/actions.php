@@ -64,8 +64,7 @@ function nl_handle_send_batch(string $kind): void
                 exit;
             }
 
-            $coreSettings = function_exists('loadConfig') ? loadConfig() : [];
-            $subject = nl_t('newsletter_digest_subject', 'Newsletter') . ' — ' . ($coreSettings['site_title'] ?? '');
+            $subject = nl_t('newsletter_digest_subject', 'Newsletter') . ' — ' . nl_site_title();
             // $body carries only the article-cards HTML here, NOT the final
             // wrapped email — nl_send_newsletter_to_subscriber() calls
             // nl_render_digest_template() per recipient below (isDigestTemplate
@@ -158,6 +157,26 @@ switch ($action) {
         header('Location: ' . nl_admin_page_url(['view' => 'subscribers', 'msg' => 'deleted']));
         exit;
 
+    case 'resend_confirmation':
+        $id         = trim($_POST['id'] ?? '');
+        $subscriber = nl_get_subscriber($id);
+
+        if ($subscriber === null || ($subscriber['status'] ?? '') === 'confirmed') {
+            header('Location: ' . nl_admin_page_url(['view' => 'subscribers', 'msg' => 'resend_invalid']));
+            exit;
+        }
+
+        if (nl_send_confirmation_email($id, $subscriber['email'])) {
+            nl_mark_pending_mail_sent($id, 'resend');
+            header('Location: ' . nl_admin_page_url(['view' => 'subscribers', 'msg' => 'resent']));
+            exit;
+        }
+
+        $detail = nl_last_mail_error();
+        $_SESSION['nl_resend_error'] = $detail !== '' ? $detail : nl_t('nl_resend_error_generic', "Check whether your host's mail function is configured, or enable SMTP in the SMTP tab.", 'admin');
+        header('Location: ' . nl_admin_page_url(['view' => 'subscribers', 'msg' => 'resend_failed']));
+        exit;
+
     case 'delete_newsletter':
         $id = trim($_POST['id'] ?? '');
         nl_delete_newsletter($id);
@@ -178,6 +197,12 @@ switch ($action) {
         $buttonColor = (string)($_POST['button_color'] ?? '');
         $settings['button_color'] = (empty($_POST['button_color_default']) && preg_match('/^#[0-9a-fA-F]{6}$/', $buttonColor)) ? strtolower($buttonColor) : '';
         $settings['show_dashboard_widget'] = !empty($_POST['show_dashboard_widget']);
+        foreach (['confirm_subject' => 150, 'confirm_title' => 150, 'confirm_message' => 600, 'confirm_button' => 60] as $confirmKey => $confirmMax) {
+            $settings[$confirmKey] = mb_substr(trim(strip_tags((string)($_POST[$confirmKey] ?? ''))), 0, $confirmMax);
+        }
+        $reminderDays = (int)($_POST['reminder_days'] ?? 0);
+        $settings['reminder_days'] = in_array($reminderDays, [3, 7, 14, 30], true) ? $reminderDays : 0;
+        $settings['site_url']      = filter_var(nl_site_base_url(), FILTER_VALIDATE_URL) ? nl_site_base_url() : '';
 
         nl_save_settings($settings);
         header('Location: ' . nl_admin_page_url(['view' => 'settings', 'msg' => 'saved']));

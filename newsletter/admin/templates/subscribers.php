@@ -20,6 +20,17 @@ $msg         = $_GET['msg'] ?? '';
 ?>
 <?php if ($msg === 'deleted'): ?>
     <div class="message success"><?php echo hsc(nl_t('nl_subscriber_deleted', 'Subscriber removed.', 'admin')); ?></div>
+<?php elseif ($msg === 'resent'): ?>
+    <div class="message success"><?php echo hsc(nl_t('nl_resend_sent', 'Confirmation email sent again.', 'admin')); ?></div>
+<?php elseif ($msg === 'resend_invalid'): ?>
+    <div class="message error"><?php echo hsc(nl_t('nl_resend_invalid', 'This subscriber is already confirmed or no longer exists.', 'admin')); ?></div>
+<?php elseif ($msg === 'resend_failed'): ?>
+    <div class="message error">
+        <?php echo hsc(nl_t('nl_resend_failed', 'The confirmation email could not be sent.', 'admin')); ?>
+        <?php if (!empty($_SESSION['nl_resend_error'])): ?>
+            <br><code><?php echo hsc($_SESSION['nl_resend_error']); unset($_SESSION['nl_resend_error']); ?></code>
+        <?php endif; ?>
+    </div>
 <?php endif; ?>
 
 <div class="nl-panel">
@@ -72,6 +83,7 @@ $msg         = $_GET['msg'] ?? '';
                     <th><?php echo hsc(nl_t('nl_col_name', 'Name', 'admin')); ?></th>
                     <th><?php echo hsc(nl_t('nl_col_email', 'Email', 'admin')); ?></th>
                     <th><?php echo hsc(nl_t('nl_col_signed_up_at', 'Signed up on', 'admin')); ?></th>
+                    <th><?php echo hsc(nl_t('nl_col_last_sent_at', 'Last email', 'admin')); ?></th>
                     <th></th>
                 </tr>
             </thead>
@@ -81,7 +93,14 @@ $msg         = $_GET['msg'] ?? '';
                     <td><?php echo hsc($subscriber['name'] ?? ''); ?></td>
                     <td><?php echo hsc($subscriber['email']); ?></td>
                     <td><?php echo hsc(nl_format_datetime($subscriber['created_at'] ?? '')); ?></td>
+                    <td><?php echo hsc(nl_format_datetime($subscriber['last_sent_at'] ?? ($subscriber['created_at'] ?? ''))); ?> (<?php echo (int)($subscriber['send_count'] ?? 1); ?>)</td>
                     <td class="nl-table-actions">
+                        <form method="post" action="<?php echo hsc(nl_admin_actions_url()); ?>">
+                            <input type="hidden" name="_csrf" value="<?php echo hsc($csrf); ?>">
+                            <input type="hidden" name="action" value="resend_confirmation">
+                            <input type="hidden" name="id" value="<?php echo hsc($id); ?>">
+                            <button type="submit" class="nl-btn nl-btn--sm"><?php echo hsc(nl_t('nl_resend_confirmation', 'Resend confirmation', 'admin')); ?></button>
+                        </form>
                         <form method="post" action="<?php echo hsc(nl_admin_actions_url()); ?>" data-confirm="<?php echo hsc(nl_t('nl_confirm_delete', 'Remove this subscriber?', 'admin'), ENT_QUOTES); ?>">
                             <input type="hidden" name="_csrf" value="<?php echo hsc($csrf); ?>">
                             <input type="hidden" name="action" value="delete_subscriber">

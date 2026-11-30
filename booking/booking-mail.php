@@ -366,7 +366,7 @@ function bk_append_cancel_link_plain(string $bodyText, string $appointmentId): s
  */
 function bk_build_client_ics(array $appointment, ?array $type, array $settings): string
 {
-    $fromHost = $_SERVER['HTTP_HOST'] ?? 'localhost';
+    $fromHost = preg_replace('/:\d+$/', '', bk_request_host());
 
     $summaryTemplate = trim($settings['ics_summary_template'] ?? '');
     $summary = $summaryTemplate !== ''
@@ -545,7 +545,7 @@ function bk_notify_admin_new_request(array $appointment): bool
     if (empty($settings['admin_email'])) return false;
 
     $type       = bk_get_appointment_type($appointment['type']);
-    $fromHost   = $_SERVER['HTTP_HOST'] ?? 'localhost';
+    $fromHost   = preg_replace('/:\d+$/', '', bk_request_host());
     $clientName = trim($appointment['first_name'] . ' ' . $appointment['last_name']);
 
     $body  = bk_t('booking_admin_new_request_intro', 'New appointment request:') . "\n\n";

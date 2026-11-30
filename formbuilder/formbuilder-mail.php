@@ -4,13 +4,112 @@ if (realpath(__FILE__) === realpath($_SERVER['SCRIPT_FILENAME'] ?? '')) { http_r
  * Form Builder Plugin — Mail
  *
  * Sends the submission notification email with the generated PDF recap
- * attached. Uses PHP's native mail() with a hand-built MIME multipart
- * body — no external mail library, same approach as contact-process.php
- * and the Booking plugin.
+ * attached. Goes through the vendored PHPMailer when SMTP is enabled in the
+ * plugin settings, otherwise PHP's native mail() with a hand-built MIME
+ * multipart body, same approach as contact-process.php and the Booking plugin.
  */
 
 if (defined('FB_MAIL_LOADED')) return;
 define('FB_MAIL_LOADED', true);
+
+require_once __DIR__ . '/formbuilder-security.php';
+
+if (!class_exists('PHPMailer\\PHPMailer\\PHPMailer')) {
+    require_once __DIR__ . '/vendor/phpmailer/src/Exception.php';
+    require_once __DIR__ . '/vendor/phpmailer/src/PHPMailer.php';
+    require_once __DIR__ . '/vendor/phpmailer/src/SMTP.php';
+}
+
+use PHPMailer\PHPMailer\PHPMailer;
+use PHPMailer\PHPMailer\Exception as PHPMailerException;
+
+function fb_smtp_enabled(): bool
+{
+    $smtp = fb_load_settings()['smtp'];
+    return !empty($smtp['enabled']) && trim((string)$smtp['host']) !== '';
+}
+
+function fb_get_mailer(): ?PHPMailer
+{
+    if (!fb_smtp_enabled()) return null;
+
+    $smtp = fb_load_settings()['smtp'];
+    $from = fb_from_address();
+
+    $mailer = new PHPMailer(true);
+    $mailer->isSMTP();
+    $mailer->Host     = (string)$smtp['host'];
+    $mailer->Port     = (int)$smtp['port'];
+    $mailer->SMTPAuth = !empty($smtp['auth']);
+    $mailer->CharSet  = PHPMailer::CHARSET_UTF8;
+    $mailer->XMailer  = 'SynaptikCMS/FormBuilder';
+
+    if ($smtp['encryption'] === 'tls') {
+        $mailer->SMTPSecure = PHPMailer::ENCRYPTION_STARTTLS;
+    } elseif ($smtp['encryption'] === 'ssl') {
+        $mailer->SMTPSecure = PHPMailer::ENCRYPTION_SMTPS;
+    } else {
+        $mailer->SMTPSecure  = '';
+        $mailer->SMTPAutoTLS = false;
+    }
+
+    if ($mailer->SMTPAuth) {
+        $mailer->Username = (string)$smtp['username'];
+        $mailer->Password = fb_load_smtp_password();
+    }
+
+    $mailer->setFrom($from['email'], fb_sanitize_header($from['name']));
+    return $mailer;
+}
+
+function fb_mail_last_error(): string
+{
+    return (string)($GLOBALS['_fb_last_mail_error'] ?? '');
+}
+
+function fb_send_mail(string $toEmail, string $toName, string $subject, string $bodyText, ?string $pdfContent = null, string $pdfFilename = ''): bool
+{
+    $GLOBALS['_fb_last_mail_error'] = '';
+
+    try {
+        $mailer = fb_get_mailer();
+    } catch (PHPMailerException $e) {
+        $mailer = null;
+        $GLOBALS['_fb_last_mail_error'] = $e->getMessage();
+        error_log('[Synaptik CMS FormBuilder] SMTP setup failed: ' . $e->getMessage());
+        return false;
+    }
+
+    if ($mailer === null) {
+        if ($pdfContent === null) {
+            $from    = fb_from_address();
+            $headers = "From: " . fb_sanitize_header($from['name']) . ' <' . fb_sanitize_header($from['email']) . ">\r\n"
+                     . "MIME-Version: 1.0\r\nContent-Type: text/plain; charset=UTF-8\r\nContent-Transfer-Encoding: 8bit\r\n"
+                     . "X-Mailer: SynaptikCMS/FormBuilder\r\n";
+            $ok = mail(fb_sanitize_header($toName) . ' <' . fb_sanitize_header($toEmail) . '>', '=?UTF-8?B?' . base64_encode($subject) . '?=', $bodyText, $headers);
+            if (!$ok) $GLOBALS['_fb_last_mail_error'] = 'mail() returned false';
+            return $ok;
+        }
+        $ok = fb_send_mail_with_pdf_native($toEmail, $toName, $subject, $bodyText, $pdfContent, $pdfFilename);
+        if (!$ok) $GLOBALS['_fb_last_mail_error'] = 'mail() returned false';
+        return $ok;
+    }
+
+    try {
+        $mailer->addAddress($toEmail, fb_sanitize_header($toName));
+        $mailer->Subject = fb_sanitize_header($subject);
+        $mailer->isHTML(false);
+        $mailer->Body = $bodyText;
+        if ($pdfContent !== null) {
+            $mailer->addStringAttachment($pdfContent, $pdfFilename, PHPMailer::ENCODING_BASE64, 'application/pdf');
+        }
+        return $mailer->send();
+    } catch (PHPMailerException $e) {
+        $GLOBALS['_fb_last_mail_error'] = $mailer->ErrorInfo !== '' ? $mailer->ErrorInfo : $e->getMessage();
+        error_log('[Synaptik CMS FormBuilder] SMTP send failed: ' . $GLOBALS['_fb_last_mail_error']);
+        return false;
+    }
+}
 
 /**
  * Sanitizes a translated PDF filename for a MIME Content-Disposition
@@ -34,6 +133,17 @@ function fb_sanitize_pdf_filename(string $filename): string
  * built multipart/mixed MIME body.
  */
 function fb_send_mail_with_pdf(
+    string $toEmail,
+    string $toName,
+    string $subject,
+    string $bodyText,
+    string $pdfContent,
+    string $pdfFilename
+): bool {
+    return fb_send_mail($toEmail, $toName, $subject, $bodyText, $pdfContent, $pdfFilename);
+}
+
+function fb_send_mail_with_pdf_native(
     string $toEmail,
     string $toName,
     string $subject,

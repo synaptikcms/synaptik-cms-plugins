@@ -9,6 +9,8 @@
  */
 
 require_once __DIR__ . '/bootstrap.php';
+require_once dirname(__DIR__) . '/formbuilder-mail.php';
+require_once dirname(__DIR__) . '/formbuilder-smtp.php';
 fb_admin_require_login();
 
 if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
@@ -62,47 +64,27 @@ $action = $_POST['action'] ?? '';
 switch ($action) {
 
     case 'save_form':
-        $fields = [];
-        $labels    = $_POST['field_label']    ?? [];
-        $keys      = $_POST['field_key']      ?? [];
-        $types     = $_POST['field_type']     ?? [];
-        $required  = $_POST['field_required'] ?? [];
-        $optionsRaw = $_POST['field_options'] ?? [];
-        $widths    = $_POST['field_width']    ?? [];
-        $sepStyles = $_POST['field_separator_style'] ?? [];
+        $schema = json_decode((string)($_POST['schema'] ?? ''), true);
+        $fields = fb_fields_from_schema($schema);
 
-        $count = count($labels);
-        for ($i = 0; $i < $count; $i++) {
-            $type = $types[$i] ?? 'text';
-            $key  = $keys[$i] ?? '';
-
-            if ($type === 'separator') {
-                if (trim($key) === '') $key = 'separator_' . $i;
-            } elseif (trim($key) === '') {
-                continue; // a row with no key is skipped — see fb_save_form()
-            }
-
-            $options = [];
-            if ($type === 'dropdown') {
-                foreach (preg_split('/\r\n|\r|\n/', $optionsRaw[$i] ?? '') as $line) {
-                    $line = trim($line);
-                    if ($line !== '') $options[] = $line;
+        $currentId = trim($_POST['id'] ?? '');
+        $wantedId  = fb_sanitize_form_id((string)($_POST['shortcode_id'] ?? ''));
+        if ($currentId !== '' && fb_load_form($currentId) !== null) {
+            if ($wantedId !== '' && $wantedId !== $currentId) {
+                if (!fb_rename_form($currentId, $wantedId)) {
+                    fb_safe_redirect('forms', ['msg' => 'id_taken']);
                 }
+                $currentId = $wantedId;
             }
-
-            $fields[] = [
-                'key'      => $key,
-                'label'    => $labels[$i] ?? '',
-                'type'     => $type,
-                'required' => ($required[$i] ?? '0') === '1',
-                'options'  => $options,
-                'width'    => ($widths[$i] ?? 'full') === 'half' ? 'half' : 'full',
-                'style'    => ($sepStyles[$i] ?? 'space') === 'line' ? 'line' : 'space',
-            ];
+        } elseif ($wantedId !== '') {
+            if (fb_load_form($wantedId) !== null) {
+                fb_safe_redirect('forms', ['msg' => 'id_taken']);
+            }
+            $currentId = $wantedId;
         }
 
         $savedId = fb_save_form([
-            'id'              => trim($_POST['id'] ?? ''),
+            'id'              => $currentId,
             'name'            => $_POST['name'] ?? '',
             'recipient_email' => $_POST['recipient_email'] ?? '',
             'success_message' => $_POST['success_message'] ?? '',
@@ -133,8 +115,61 @@ switch ($action) {
         $settings['from_email'] = ($fromEmail !== '' && filter_var($fromEmail, FILTER_VALIDATE_EMAIL)) ? $fromEmail : '';
         $settings['from_name']  = trim(strip_tags($_POST['from_name'] ?? ''));
 
+        $buttonColor = (string)($_POST['button_color'] ?? '');
+        $settings['button_color'] = (empty($_POST['button_color_default']) && preg_match('/^#[0-9a-fA-F]{6}$/', $buttonColor)) ? strtolower($buttonColor) : '';
+
+        $highlightColor = (string)($_POST['highlight_color'] ?? '');
+        $settings['highlight_color'] = (empty($_POST['highlight_color_default']) && preg_match('/^#[0-9a-fA-F]{6}$/', $highlightColor)) ? strtolower($highlightColor) : '';
+
         fb_save_settings($settings);
         fb_safe_redirect('settings', ['msg' => 'saved']);
+
+    case 'save_smtp_settings':
+        $settings   = fb_load_settings();
+        $smtp       = $settings['smtp'];
+        $encryption = (string)($_POST['smtp_encryption'] ?? 'tls');
+
+        $smtp['enabled']    = !empty($_POST['smtp_enabled']);
+        $smtp['host']       = trim(strip_tags((string)($_POST['smtp_host'] ?? '')));
+        $smtp['port']       = max(1, min(65535, (int)($_POST['smtp_port'] ?? 587)));
+        $smtp['encryption'] = in_array($encryption, ['tls', 'ssl', 'none'], true) ? $encryption : 'tls';
+        $smtp['auth']       = !empty($_POST['smtp_auth']);
+        $smtp['username']   = trim(strip_tags((string)($_POST['smtp_username'] ?? '')));
+        $settings['smtp']   = $smtp;
+
+        $password = (string)($_POST['smtp_password'] ?? '');
+        $ok = fb_save_settings($settings) && ($password === '' || fb_save_smtp_password($password));
+        fb_safe_redirect('smtp', ['msg' => $ok ? 'saved' : 'error']);
+
+    case 'smtp_preset_brevo':
+        $settings = fb_load_settings();
+        $settings['smtp'] = array_merge($settings['smtp'], [
+            'enabled'    => true,
+            'host'       => 'smtp-relay.brevo.com',
+            'port'       => 587,
+            'encryption' => 'tls',
+            'auth'       => true,
+        ]);
+        fb_safe_redirect('smtp', ['msg' => fb_save_settings($settings) ? 'brevo_applied' : 'error']);
+
+    case 'import_smtp':
+        fb_safe_redirect('smtp', ['msg' => fb_smtp_import(trim((string)($_POST['source'] ?? ''))) ? 'imported' : 'import_failed']);
+
+    case 'send_smtp_test':
+        $testEmail = trim((string)($_POST['test_email'] ?? ''));
+        if (!filter_var($testEmail, FILTER_VALIDATE_EMAIL)) {
+            fb_safe_redirect('smtp', ['msg' => 'test_failed']);
+        }
+        $sent = fb_send_mail(
+            $testEmail,
+            $testEmail,
+            fb_t('fb_smtp_test_subject', 'Synaptik CMS Form Builder — test email', 'admin'),
+            fb_t('fb_smtp_test_body', 'This is a test email from the Form Builder plugin’s SMTP settings. If you received this, your configuration is working.', 'admin')
+        );
+        if (!$sent) {
+            $_SESSION['fb_smtp_test_error'] = fb_mail_last_error();
+        }
+        fb_safe_redirect('smtp', ['msg' => $sent ? 'test_sent' : 'test_failed']);
 
     default:
         fb_safe_redirect('forms');

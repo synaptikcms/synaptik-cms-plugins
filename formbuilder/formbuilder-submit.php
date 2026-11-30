@@ -10,7 +10,7 @@
  *  4. Referrer validation     — request must come from own domain
  *  5. CSRF token               — HMAC-SHA256, stateless, TTL 2 h
  *  6. Rate limiting            — max 5 submissions per IP per hour
- *  7. Form existence + field validation (required fields, dropdown options)
+ *  7. Form existence + field validation (required fields, dropdown options, URLs)
  *  8. Save submission to disk
  *  9. Generate PDF recap and email it to the form's recipient
  *
@@ -88,14 +88,18 @@ if ($form === null) {
 
 $values = [];
 foreach ($form['fields'] as $field) {
-    if ($field['type'] === 'separator') {
+    if (fb_is_layout_type($field['type'])) {
         continue;
     }
 
     $key = $field['key'];
 
     if ($field['type'] === 'checkbox') {
-        $values[$key] = !empty($_POST[$key]) ? '1' : '';
+        $checked = !empty($_POST[$key]);
+        if ($field['required'] && !$checked) {
+            fb_submit_fail('validation');
+        }
+        $values[$key] = $checked ? '1' : '';
         continue;
     }
 
@@ -107,6 +111,13 @@ foreach ($form['fields'] as $field) {
 
     if ($field['type'] === 'email' && $raw !== '' && !filter_var($raw, FILTER_VALIDATE_EMAIL)) {
         fb_submit_fail('validation');
+    }
+
+    if ($field['type'] === 'url' && $raw !== '') {
+        $raw = fb_sanitize_url($raw);
+        if ($raw === '') {
+            fb_submit_fail('validation');
+        }
     }
 
     if ($field['type'] === 'dropdown' && $raw !== '' && !in_array($raw, $field['options'], true)) {

@@ -37,6 +37,10 @@ require_once __DIR__ . '/newsletter-i18n.php';
 // fragile function_exists() dance in plugin-page.php.
 require_once __DIR__ . '/admin/admin-page.php';
 
+if (function_exists('pl_add_hook')) {
+    pl_add_hook('early_request', 'nl_route_request');
+}
+
 // ─── 1. Admin menu entry ────────────────────────────────────────────────────
 if (function_exists('pl_on_admin_menu')) {
     pl_on_admin_menu(function () {

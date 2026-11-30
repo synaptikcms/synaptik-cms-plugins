@@ -64,8 +64,18 @@ $__fb_isLlms = (bool) preg_match('#/llms(-full)?\.txt(?:\?|$)#', $_SERVER['REQUE
 
 if (!$__fb_isCli && !$__fb_isPlugin && !$__fb_isAdmin && !$__fb_isLlms) {
     require_once __DIR__ . '/formbuilder-shortcode.php';
+    require_once __DIR__ . '/formbuilder-data-layer.php';
 
     ob_start(function (string $html): string {
+        $previewId = (string)($_GET['fb_preview'] ?? '');
+        $isAdminSession = isset($_SESSION['admin']) && $_SESSION['admin'] === true
+            && !(isset($_SESSION['admin_last_activity']) && (time() - $_SESSION['admin_last_activity']) > 7200);
+        if ($previewId !== '' && $isAdminSession && fb_is_valid_id($previewId) && fb_load_form($previewId) !== null && stripos($html, '</head>') !== false) {
+            $block = '<section class="fb-preview"><div class="fb-preview-bar">' . hsc(fb_t('fb_preview_notice', 'Form preview — only visible to you while you are logged in to the admin.')) . '</div>[form id="' . $previewId . '"]</section>';
+            $pattern = preg_match('/<main\b[^>]*>/i', $html) ? '/<main\b[^>]*>/i' : '/<body\b[^>]*>/i';
+            $html = preg_replace($pattern, '$0' . $block, $html, 1);
+        }
+
         if (strpos($html, '[form ') === false && strpos($html, '[form]') === false) {
             return $html;
         }

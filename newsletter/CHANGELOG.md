@@ -1,5 +1,19 @@
 # Newsletter Plugin — Changelog
 
+## [1.0.8] — 2026-11-30
+
+- **PHPMailer 7.2.0** — the bundled mail library is updated to its latest version.
+- **Canonical host in emails** — links and sender addresses in emails now use the canonical host from the site settings instead of the host the request was sent to.
+- **Resend the confirmation email** — a new button next to each unconfirmed sign-up sends the confirmation email again with a fresh link, and shows the mail error when sending fails.
+- **Automatic reminder for unconfirmed sign-ups** — a new Settings option sends a single reminder 3, 7, 14 or 30 days after sign-up, triggered by a daily cron job (URL or command line shown in Settings).
+- **Styled confirmation email** — the confirmation and reminder emails now have a colored header, a heading, a message and a confirm button instead of a bare link, and the heading, message, button label and subject can be edited in Settings.
+- **Clean confirmation and unsubscribe links** — links in emails now read `yoursite/newsletter/confirm/…` instead of exposing the plugin folder; previously sent links keep working.
+- **Welcome email unsubscribe link** — the welcome email is now HTML with a small, muted "unsubscribe" hyperlink instead of the raw URL.
+- **Subscribers tab badge** — the badge now shows the number of confirmed subscribers instead of the unconfirmed ones.
+
+- **Sender name** — emails sent from signup, resend and cron now use the site title as sender name and in the header when none is set, instead of showing the email address.
+- **Last email column** — the unconfirmed list now shows when each person was last emailed and how many emails they received.
+
 ## [1.0.7] — 2026-11-09
 
 - **Signup form restyled** — the subscribe button now sits to the right of the fields (stacked on mobile), the name field matches the email field, and the form follows the theme's text color.

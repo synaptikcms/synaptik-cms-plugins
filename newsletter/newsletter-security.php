@@ -46,6 +46,25 @@ function nl_get_secret(): string
     return $secret;
 }
 
+function nl_cron_key(): string
+{
+    $path = nl_private_dir() . '/cron.key';
+
+    if (is_file($path)) {
+        $key = trim((string)file_get_contents($path));
+        if (strlen($key) === 48) {
+            return $key;
+        }
+    }
+
+    $key = bin2hex(random_bytes(24));
+    $tmp = $path . '.' . getmypid() . '.tmp';
+    if (file_put_contents($tmp, $key, LOCK_EX) !== false) {
+        rename($tmp, $path);
+    }
+    return $key;
+}
+
 // ─── CSRF (form submission) ─────────────────────────────────────────────────
 
 /**

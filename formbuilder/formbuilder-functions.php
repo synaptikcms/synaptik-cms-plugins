@@ -23,7 +23,7 @@ function fb_site_base_url(): string
     $isHttps = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off')
              || (!empty($_SERVER['HTTP_X_FORWARDED_PROTO']) && $_SERVER['HTTP_X_FORWARDED_PROTO'] === 'https')
              || (!empty($_SERVER['HTTP_X_FORWARDED_SSL']) && $_SERVER['HTTP_X_FORWARDED_SSL'] === 'on');
-    $host = ($isHttps ? 'https' : 'http') . '://' . ($_SERVER['HTTP_HOST'] ?? 'localhost');
+    $host = ($isHttps ? 'https' : 'http') . '://' . fb_request_host();
 
     $cmsRootFilesystemPath = dirname(__DIR__, 2); // plugins/formbuilder/ -> plugins/ -> CMS root
     $documentRoot          = rtrim(str_replace('\\', '/', $_SERVER['DOCUMENT_ROOT'] ?? ''), '/');
@@ -70,7 +70,7 @@ function fb_core_config(): array
 function fb_from_address(): array
 {
     $settings = fb_load_settings();
-    $host     = $_SERVER['HTTP_HOST'] ?? 'localhost';
+    $host     = preg_replace('/:\d+$/', '', fb_request_host());
 
     $email = $settings['from_email'] !== '' ? $settings['from_email'] : ('noreply@' . $host);
 
@@ -95,4 +95,54 @@ function fb_sanitize_header(string $value): string
 function fb_get_ip(): string
 {
     return $_SERVER['REMOTE_ADDR'] ?? '0.0.0.0';
+}
+
+function fb_button_color(): string
+{
+    $color = (string)(fb_load_settings()['button_color'] ?? '');
+    return preg_match('/^#[0-9a-fA-F]{6}$/', $color) ? strtolower($color) : '';
+}
+
+function fb_highlight_color(): string
+{
+    $color = (string)(fb_load_settings()['highlight_color'] ?? '');
+    return preg_match('/^#[0-9a-fA-F]{6}$/', $color) ? strtolower($color) : '';
+}
+
+function fb_button_text_color(string $hex): string
+{
+    $r = hexdec(substr($hex, 1, 2));
+    $g = hexdec(substr($hex, 3, 2));
+    $b = hexdec(substr($hex, 5, 2));
+    return (0.299 * $r + 0.587 * $g + 0.114 * $b) > 160 ? '#111111' : '#ffffff';
+}
+
+function fb_sanitize_url(string $raw): string
+{
+    $raw = trim($raw);
+    if ($raw === '') return '';
+    if (!preg_match('~^[a-z][a-z0-9+.-]*:~i', $raw)) {
+        $raw = 'https://' . $raw;
+    }
+    $scheme = strtolower((string)parse_url($raw, PHP_URL_SCHEME));
+    return in_array($scheme, ['http', 'https'], true) && filter_var($raw, FILTER_VALIDATE_URL) ? $raw : '';
+}
+
+function fb_request_host(): string
+{
+    if (function_exists('_sl_request_host')) {
+        $h = _sl_request_host();
+        return $h !== '' ? $h : 'localhost';
+    }
+    static $canonical = null;
+    if ($canonical === null) {
+        $canonical = '';
+        $path = dirname(__DIR__, 2) . '/config.json';
+        $cfg  = is_file($path) ? json_decode((string)file_get_contents($path), true) : null;
+        if (is_array($cfg)) $canonical = strtolower(trim((string)($cfg['canonical_host'] ?? '')));
+    }
+    $pattern = '/^(\\[[0-9a-f:]+\\]|[a-z0-9.\\-]+)(:\\d{1,5})?$/';
+    if ($canonical !== '' && preg_match($pattern, $canonical)) return $canonical;
+    $raw = strtolower((string)($_SERVER['HTTP_HOST'] ?? ''));
+    return preg_match($pattern, $raw) ? $raw : 'localhost';
 }

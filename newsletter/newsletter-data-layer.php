@@ -171,6 +171,54 @@ function nl_confirm_subscriber(string $id): bool
     return nl_write_subscribers($subscribers);
 }
 
+function nl_mark_pending_mail_sent(string $id, string $kind): bool
+{
+    $subscribers = nl_load_subscribers();
+    if (!isset($subscribers[$id])) return false;
+
+    $now = date('Y-m-d H:i:s');
+    $subscribers[$id]['last_sent_at'] = $now;
+    $subscribers[$id]['send_count']   = (int)($subscribers[$id]['send_count'] ?? 1) + 1;
+
+    if ($kind === 'reminder') {
+        $subscribers[$id]['reminder_sent_at'] = $now;
+    } else {
+        $subscribers[$id]['resent_at'] = $now;
+    }
+
+    return nl_write_subscribers($subscribers);
+}
+
+function nl_mark_reminder_failed(string $id): bool
+{
+    $subscribers = nl_load_subscribers();
+    if (!isset($subscribers[$id])) return false;
+
+    $subscribers[$id]['reminder_attempts'] = (int)($subscribers[$id]['reminder_attempts'] ?? 0) + 1;
+    return nl_write_subscribers($subscribers);
+}
+
+function nl_pending_reminders_due(int $days): array
+{
+    if ($days <= 0) return [];
+
+    $threshold = time() - $days * 86400;
+    $due       = [];
+
+    foreach (nl_load_subscribers() as $id => $record) {
+        if (($record['status'] ?? '') === 'confirmed') continue;
+        if (!empty($record['reminder_sent_at']) || !empty($record['resent_at'])) continue;
+        if ((int)($record['reminder_attempts'] ?? 0) >= 3) continue;
+
+        $created = strtotime((string)($record['created_at'] ?? ''));
+        if ($created === false || $created > $threshold) continue;
+
+        $due[] = $id;
+    }
+
+    return $due;
+}
+
 function nl_delete_subscriber(string $id): bool
 {
     $subscribers = nl_load_subscribers();

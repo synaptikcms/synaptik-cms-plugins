@@ -289,14 +289,14 @@
     }
 
     function loadFrame() {
-        if (!els.frame || !state.token) return;
+        if (!els.bufFrame || !state.token) return;
         try {
             scrollY = els.frame.contentWindow.scrollY || 0;
         } catch (error) {
             scrollY = 0;
         }
         var url = cfg.previewUrl + (cfg.previewUrl.indexOf('?') > -1 ? '&' : '?') + 'vpb_preview=' + encodeURIComponent(state.token) + '&_=' + Date.now();
-        els.frame.src = url;
+        els.bufFrame.src = url;
     }
 
     function parsePath(value) {
@@ -524,12 +524,18 @@
         return box;
     }
 
-    function onFrameLoad() {
-        var doc = frameDoc();
+    function onFrameLoad(event) {
+        var frame = event.target;
+        var doc;
+        try {
+            doc = frame.contentDocument && frame.contentDocument.body ? frame.contentDocument : null;
+        } catch (error) {
+            doc = null;
+        }
         if (!doc) return;
         var win = doc.defaultView;
         var style = doc.createElement('style');
-        style.textContent = '[data-vpb-path]{cursor:pointer}';
+        style.textContent = '[data-vpb-path]{cursor:pointer}html,body{scroll-behavior:auto!important}';
         doc.head.appendChild(style);
         doc.__vpb = {hover: makeOverlay(doc, '#4fa75c', 'rgba(79,167,92,.08)'), selected: makeOverlay(doc, '#4fa75c', 'rgba(79,167,92,.14)'), bar: makeBar(doc), adder: makeAdder(doc)};
         doc.addEventListener('click', function (event) {
@@ -550,7 +556,15 @@
         });
         doc.addEventListener('mouseleave', function () { doc.__vpb.hover.style.display = 'none'; });
         win.addEventListener('resize', updateOverlays);
-        win.scrollTo(0, scrollY);
+        win.scrollTo({top: scrollY, left: 0, behavior: 'instant'});
+        if (frame !== els.frame) {
+            els.frame.classList.add('vpb-frame--buffer');
+            els.frame.setAttribute('aria-hidden', 'true');
+            frame.classList.remove('vpb-frame--buffer');
+            frame.removeAttribute('aria-hidden');
+            els.bufFrame = els.frame;
+            els.frame = frame;
+        }
         window.setTimeout(updateOverlays, 60);
         window.setTimeout(updateOverlays, 500);
         if (state.reveal) {
@@ -575,7 +589,7 @@
         if (!node) return;
         var rect = nodeRect(node, doc);
         var view = doc.defaultView;
-        if (rect.top < 0 || rect.top > view.innerHeight - 80) view.scrollTo({top: Math.max(0, rect.top + view.scrollY - 90), behavior: 'smooth'});
+        if (rect.top < 0 || rect.top > view.innerHeight - 80) view.scrollTo({top: Math.max(0, rect.top + view.scrollY - 90), behavior: 'instant'});
         window.setTimeout(updateOverlays, 350);
     }
 
@@ -945,9 +959,11 @@
             wrap.appendChild(input);
         } else if (def.t === 'select') {
             input = el('select');
-            input.appendChild(el('option', {value: '', text: def.k === 'bg' ? t('vpb_o_bg_') : t('vpb_none')}));
-            Object.keys(def.o || {}).forEach(function (key) {
-                input.appendChild(el('option', {value: key, text: optionLabel(def, key, def.o[key])}));
+            var optMap = def.od ? ((cfg.dyn || {})[def.od] || {}) : (def.o || {});
+            var emptyLabel = def.k === 'bg' || def.od || ['display', 'sort', 'limit', 'show'].indexOf(def.k) !== -1 ? t('vpb_o_' + def.k + '_', t('vpb_none')) : t('vpb_none');
+            input.appendChild(el('option', {value: '', text: emptyLabel}));
+            Object.keys(optMap).forEach(function (key) {
+                input.appendChild(el('option', {value: key, text: def.od ? optMap[key] : optionLabel(def, key, optMap[key])}));
             });
             input.value = obj[def.k] || '';
             input.addEventListener('change', function () {
@@ -991,9 +1007,9 @@
             wrap.appendChild(el('label', {text: t(def.k === 'embed' ? 'vpb_f_embed' : 'vpb_f_video')}));
             wrap.appendChild(input);
             wrap.appendChild(hint);
-        } else if (def.t === 'link' || def.t === 'slug' || def.t === 'shortcode') {
+        } else if (def.t === 'link' || def.t === 'slug' || def.t === 'shortcode' || def.t === 'bindmap') {
             var listId = 'vpb-links-' + (++uid);
-            input = el('input', {type: 'text', value: obj[def.k] || '', maxlength: def.t === 'shortcode' ? 500 : 300, list: def.t === 'link' ? listId : false, placeholder: def.t === 'shortcode' ? '[newsletter_signup]' : false});
+            input = el('input', {type: 'text', value: obj[def.k] || '', maxlength: def.t === 'shortcode' ? 500 : (def.t === 'bindmap' ? 600 : 300), list: def.t === 'link' ? listId : false, placeholder: def.t === 'shortcode' ? '[newsletter_signup]' : (def.t === 'bindmap' ? 'lead=custom:subtitle; cta1_url=url' : false)});
             input.addEventListener('input', function () {
                 obj[def.k] = input.value.trim();
                 changed();
@@ -1266,6 +1282,8 @@
 
     function renderStructure() {
         var box = els.structure;
+        var scrollParent = box.parentElement;
+        var savedScroll = scrollParent ? scrollParent.scrollTop : 0;
         box.textContent = '';
         if (!state.blocks.length) box.appendChild(el('p', {class: 'vpb-empty', text: t('vpb_empty_state')}));
         state.blocks.forEach(function (block, index) {
@@ -1300,6 +1318,7 @@
             }
         });
         box.appendChild(el('button', {type: 'button', class: 'btn btn-primary btn-block vpb-add', text: '+ ' + t('vpb_add_section'), onclick: function () { openPalette(); }}));
+        if (scrollParent) scrollParent.scrollTop = savedScroll;
     }
 
     function openPalette(at) {
@@ -1650,8 +1669,10 @@
         els.structure = el('div', {class: 'vpb-structure'});
         els.inspector = el('div', {class: 'vpb-inspector'});
         els.frame = el('iframe', {class: 'vpb-frame', title: t('vpb_preview')});
+        els.bufFrame = el('iframe', {class: 'vpb-frame vpb-frame--buffer', title: t('vpb_preview'), 'aria-hidden': 'true'});
         els.frame.addEventListener('load', onFrameLoad);
-        els.stage = el('div', {class: 'vpb-stage'}, [els.frame]);
+        els.bufFrame.addEventListener('load', onFrameLoad);
+        els.stage = el('div', {class: 'vpb-stage'}, [els.frame, els.bufFrame]);
         els.main = el('div', {class: 'vpb-main'}, [els.stage]);
 
         app.appendChild(el('div', {class: 'vpb-toolbar'}, [

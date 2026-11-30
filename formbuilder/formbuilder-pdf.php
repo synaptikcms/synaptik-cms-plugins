@@ -266,7 +266,7 @@ function fb_build_submission_pdf(array $form, array $values, string $submittedAt
     $pdf = new FormBuilderPdf($form['name'] ?? 'Form submission', $dateFormatted);
 
     foreach ($form['fields'] ?? [] as $field) {
-        if ($field['type'] === 'separator') {
+        if (fb_is_layout_type($field['type'])) {
             continue;
         }
 
